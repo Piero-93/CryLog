@@ -163,6 +163,20 @@ fun NurseryScreen(
     ) {
         AppHeader(title = "Nursery Node", subtitle = deviceName, connection = connection)
 
+        // Sostituire il pacchetto ferma il monitoraggio, e qui è il telefono
+        // che sorveglia: lo si dice prima di scaricare, non dopo.
+        val update by viewModel.update.collectAsStateWithLifecycle()
+        UpdateCard(
+            state = update,
+            onInstall = viewModel::installUpdate,
+            warning = if (armed) {
+                "Il monitoraggio si ferma durante l'aggiornamento e riparte quando riapri l'app. " +
+                    "Nel frattempo i Parent Node riceveranno l'avviso di Nursery Node scollegato."
+            } else {
+                null
+            },
+        )
+
         // L'eroe: cosa sta succedendo adesso, e il pulsante che lo cambia.
         // Prima quel pulsante era l'ultima cosa della pagina, dopo nove
         // regolazioni che si toccano una volta nella vita.

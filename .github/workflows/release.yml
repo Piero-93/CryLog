@@ -6,12 +6,10 @@ name: Release
 # contiene.
 #
 # L'avvio manuale costruisce solo un'anteprima: lo stesso APK firmato, dal
-# branch scelto, senza tag, release né immagine. Serve a provare un telefono
-# vero senza perdere il pairing, cosa che un build di debug (altra firma, niente
-# Firebase) non permette. Sta in questo file e non in uno a parte perché il
-# versionCode è il numero di run, e Android rifiuta un aggiornamento con
-# versionCode minore: con due workflow, due contatori diversi bloccherebbero la
-# release successiva a un'anteprima.
+# branch scelto, senza tag, release né immagine. Sta in questo file e non in
+# uno a parte perché il versionCode è il numero di run, e Android rifiuta un
+# aggiornamento con versionCode minore: con due workflow due contatori
+# diversi bloccherebbero la release successiva a un'anteprima.
 on:
   push:
     tags:
@@ -23,38 +21,6 @@ permissions:
   packages: write
 
 jobs:
-  hub:
-    name: Immagine dell'Hub
-    if: github.ref_type == 'tag'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Versione dal tag
-        id: version
-        run: echo "value=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-
-      # Docker rifiuta i nomi con maiuscole, e il proprietario del repository
-      # ne ha una: `github.repository_owner` va usato in minuscolo, sempre.
-      - name: Nome dell'immagine
-        id: image
-        run: echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/crylog-hub" >> "$GITHUB_OUTPUT"
-
-      # Niente action di terze parti: il registro di GitHub si raggiunge con
-      # docker e basta, e il token che serve lo fornisce gia' la workflow.
-      - name: Login su GHCR
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-
-      - name: Build e push
-        working-directory: hub
-        env:
-          IMAGE: ${{ steps.image.outputs.name }}
-          VERSION: ${{ steps.version.outputs.value }}
-        run: |
-          docker build --build-arg CRYLOG_VERSION="$VERSION" -t "$IMAGE:$VERSION" -t "$IMAGE:latest" .
-          docker push "$IMAGE:$VERSION"
-          docker push "$IMAGE:latest"
-
   android:
     name: APK
     runs-on: ubuntu-latest
@@ -117,20 +83,30 @@ jobs:
             -PcrylogVersionName="${{ steps.version.outputs.name }}" \
             -PcrylogVersionCode="${{ steps.version.outputs.code }}"
 
-      - name: Pacchetto
+      - name: Pacchetto e manifest
+        id: package
         env:
           VERSION: ${{ steps.version.outputs.name }}
+          CODE: ${{ steps.version.outputs.code }}
         run: |
           APK=$(find android-app/app/build/outputs/apk/release -name '*.apk' | head -1)
+          mkdir -p out
+          cp "$APK" out/crylog.apk
           cp "$APK" "crylog-$VERSION.apk"
+          # Quello che l'Hub controlla prima di offrire l'APK ai telefoni:
+          # versione, versionCode, dimensione e hash.
+          SIZE=$(stat -c %s out/crylog.apk)
+          SHA=$(sha256sum out/crylog.apk | cut -d' ' -f1)
+          printf '{"version":"%s","versionCode":%s,"size":%s,"sha256":"%s"}\n' \
+            "$VERSION" "$CODE" "$SIZE" "$SHA" > out/manifest.json
+          cat out/manifest.json
 
-      # Per un'anteprima è l'unico risultato: si scarica con `gh run download`.
-      # Pochi giorni bastano.
+      # Serve al job dell'Hub, e per un'anteprima è l'unico risultato: si
+      # scarica con `gh run download`. Pochi giorni bastano.
       - uses: actions/upload-artifact@v5
-        if: github.ref_type != 'tag'
         with:
-          name: crylog-preview
-          path: crylog-*.apk
+          name: apk
+          path: out/
           retention-days: 3
 
       - name: Allega alla release
@@ -146,3 +122,44 @@ jobs:
       - name: Pulizia
         if: always()
         run: rm -f "$RUNNER_TEMP/crylog.jks" android-app/app/google-services.json
+
+  # Dopo l'APK, non in parallelo: l'immagine lo porta con sé perché l'Hub
+  # possa offrirlo ai telefoni. Se l'APK fallisce non esce nemmeno l'immagine,
+  # ed è voluto: i due non devono divergere.
+  hub:
+    name: Immagine dell'Hub
+    needs: android
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: apk
+          path: hub/apk
+
+      - name: Versione dal tag
+        id: version
+        run: echo "value=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+      # Docker rifiuta i nomi con maiuscole, e il proprietario del repository
+      # ne ha una: `github.repository_owner` va usato in minuscolo, sempre.
+      - name: Nome dell'immagine
+        id: image
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/crylog-hub" >> "$GITHUB_OUTPUT"
+
+      # Niente action di terze parti: il registro di GitHub si raggiunge con
+      # docker e basta, e il token che serve lo fornisce già la workflow.
+      - name: Login su GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Build e push
+        working-directory: hub
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          docker build --build-arg CRYLOG_VERSION="$VERSION" -t "$IMAGE:$VERSION" -t "$IMAGE:latest" .
+          docker push "$IMAGE:$VERSION"
+          docker push "$IMAGE:latest"

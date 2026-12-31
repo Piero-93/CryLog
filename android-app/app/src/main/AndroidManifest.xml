@@ -33,6 +33,11 @@
          Android 14 un servizio col microfono non puo partire da qui. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- Per aggiornare l'app dall'app stessa, con l'APK che offre l'Hub. Android
+         chiede comunque all'utente il permesso «Installa app sconosciute» e,
+         a ogni installazione, la conferma. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <!-- Il flash è un di più: l'app deve funzionare anche dove non c'è. -->
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
@@ -72,6 +77,12 @@
             android:name=".parent.ListenService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+
+        <!-- Non esportato: a chiamarlo è il sistema, con l'intento mutabile che
+             gli consegna AppUpdater. -->
+        <receiver
+            android:name=".hub.InstallResultReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".parent.AlertDismissReceiver"

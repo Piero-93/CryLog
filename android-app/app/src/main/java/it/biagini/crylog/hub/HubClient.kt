@@ -25,6 +25,7 @@
 package it.biagini.crylog.hub
 
 import android.util.Log
+import it.biagini.crylog.core.AppRelease
 import it.biagini.crylog.core.NurseryInfo
 import it.biagini.crylog.core.ConnectionState
 import it.biagini.crylog.core.HubMessage
@@ -50,6 +51,7 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.json.JSONObject
+import java.io.File
 import java.util.concurrent.TimeUnit
 
 data class PairedDevice(val deviceId: String, val role: Role, val name: String, val token: String)
@@ -217,6 +219,71 @@ class HubClient(private val scope: CoroutineScope) {
                 }
             }
         }
+
+    /**
+     * L'APK che l'Hub offre, o null se l'immagine non ne porta nessuno (404).
+     *
+     * Come [nurseries], si autentica col token di dispositivo.
+     */
+    suspend fun latestApp(hubUrl: String, token: String): Result<AppRelease?> =
+        withContext(Dispatchers.IO) {
+            val request = Request.Builder()
+                .url("${hubUrl.trimEnd('/')}/app/latest")
+                .header("Authorization", "Bearer $token")
+                .build()
+
+            runCatching {
+                http.newCall(request).execute().use { response ->
+                    if (response.code == 404) return@use null
+                    if (!response.isSuccessful) error("http_${response.code}")
+                    AppRelease.parse(response.body?.string().orEmpty()) ?: error("risposta non valida")
+                }
+            }
+        }
+
+    /**
+     * Scarica l'APK in [target], riportando i byte ricevuti.
+     *
+     * Un client a parte: quello del WebSocket non ha timeout di lettura e
+     * manda i ping, giusto per un socket e sbagliato per un file, dove un
+     * Hub che smette di rispondere deve far fallire il download invece di
+     * lasciarlo appeso.
+     */
+    suspend fun downloadApp(
+        hubUrl: String,
+        token: String,
+        target: File,
+        onProgress: (Long) -> Unit,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val client = http.newBuilder()
+            .readTimeout(30, TimeUnit.SECONDS)
+            .pingInterval(0, TimeUnit.SECONDS)
+            .build()
+        val request = Request.Builder()
+            .url("${hubUrl.trimEnd('/')}/app/crylog.apk")
+            .header("Authorization", "Bearer $token")
+            .build()
+
+        runCatching {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) error("http_${response.code}")
+                val body = response.body ?: error("risposta vuota")
+                body.byteStream().use { input ->
+                    target.outputStream().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            output.write(buffer, 0, read)
+                            total += read
+                            onProgress(total)
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     /**
      * Cronologia dall'Hub.

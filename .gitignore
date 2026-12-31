@@ -35,6 +35,9 @@ android-app/captures/
 node_modules/
 npm-debug.log*
 hub/data/
+# L'APK e il manifest li mette la release dentro l'immagine: mai nel repo.
+hub/apk/*
+!hub/apk/.gitkeep
 
 # --- IDE / OS ---
 .idea/

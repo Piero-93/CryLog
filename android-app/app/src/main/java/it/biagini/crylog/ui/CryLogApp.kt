@@ -522,6 +522,9 @@ private fun SessionScreen(
 
             DndAccessCard()
 
+            val update by viewModel.update.collectAsStateWithLifecycle()
+            UpdateCard(state = update, onInstall = viewModel::installUpdate)
+
             val mutedUntil by viewModel.alertsMutedUntil.collectAsStateWithLifecycle()
             SnoozeCard(
                 mutedUntil = mutedUntil,
