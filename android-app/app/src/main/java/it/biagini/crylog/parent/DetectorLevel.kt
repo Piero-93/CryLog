@@ -31,10 +31,10 @@ import kotlinx.coroutines.flow.asStateFlow
 /**
  * Il livello che vede il rilevatore del Nursery Node, con la sua soglia.
  *
- * Non e' [StreamLevel]: quello misura l'audio arrivato qui, dopo il codec e
+ * Non è [StreamLevel]: quello misura l'audio arrivato qui, dopo il codec e
  * l'elaborazione di WebRTC, e non si confronta con la soglia. Un suono sopra
  * la linea che non aveva fatto scattare niente, o il contrario, avrebbe reso
- * il grafico peggio che inutile per regolare la sensibilita'. Questi valori
+ * il grafico peggio che inutile per regolare la sensibilità. Questi valori
  * sono gli stessi che il Nursery disegna sul suo schermo.
  */
 object DetectorLevel {
@@ -47,11 +47,11 @@ object DetectorLevel {
     private val _levelDb = MutableStateFlow(SILENCE.toDouble())
     val levelDb: StateFlow<Double> = _levelDb.asStateFlow()
 
-    /** Nulla finche' il Nursery Node non ne ha mandata una: un Nursery vecchio non la manda mai. */
+    /** Nulla finché il Nursery Node non ne ha mandata una: un Nursery vecchio non la manda mai. */
     private val _thresholdDb = MutableStateFlow<Double?>(null)
     val thresholdDb: StateFlow<Double?> = _thresholdDb.asStateFlow()
 
-    /** Quando e' arrivato l'ultimo, o zero: un canale che tace non va mostrato come vivo. */
+    /** Quando è arrivato l'ultimo, o zero: un canale che tace non va mostrato come vivo. */
     @Volatile
     var lastAtMs: Long = 0L
         private set

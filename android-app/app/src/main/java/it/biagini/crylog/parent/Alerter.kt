@@ -80,7 +80,7 @@ class Alerter(private val context: Context, private val scope: CoroutineScope) {
             flashJob?.cancel()
             runCatching { torchOff() }
             // Anche quando finisce per scadenza: se lo stato restasse acceso, la
-            // schermata continuerebbe a offrire di zittire un avviso gia' morto.
+            // schermata continuerebbe a offrire di zittire un avviso già morto.
             AlertState.dismiss()
         }
     }

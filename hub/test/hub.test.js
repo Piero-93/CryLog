@@ -262,7 +262,7 @@ test('un Parent Node che si collega sa subito chi sta sorvegliando', async () =>
   const nurseryWs = await connect(nursery.token)
   await nurseryWs.next('welcome')
 
-  // Il Parent arriva dopo: deve comunque sapere che c'e' qualcuno in ascolto,
+  // Il Parent arriva dopo: deve comunque sapere che c'è qualcuno in ascolto,
   // senza aspettare il primo rumore.
   const parent = await pair('parent', 'Telefono tardivo')
   const parentWs = await connect(parent.token)
@@ -335,8 +335,8 @@ test('l Hub non guarda dentro il payload del signaling', async () => {
   const parentWs = await connect(parent.token)
   await parentWs.next('welcome')
 
-  // Forma arbitraria: per l'Hub e' una busta chiusa, e deve restare cosi'
-  // perche' il media non gli passi mai davanti.
+  // Forma arbitraria: per l'Hub è una busta chiusa, e deve restare così
+  // perché il media non gli passi mai davanti.
   const opaque = { qualunque: 'cosa', annidato: { valori: [1, 2, 3] } }
   parentWs.send({ type: 'signal', to: nursery.deviceId, payload: opaque })
 
@@ -353,8 +353,8 @@ test('chi chiama un dispositivo spento lo viene a sapere', async () => {
   const parentWs = await connect(parent.token)
   await parentWs.next('welcome')
 
-  // Il Nursery esiste ma non e' collegato: senza risposta il Parent
-  // aspetterebbe uno stream che non arrivera' mai.
+  // Il Nursery esiste ma non è collegato: senza risposta il Parent
+  // aspetterebbe uno stream che non arriverà mai.
   parentWs.send({ type: 'signal', to: nursery.deviceId, payload: { kind: 'offer' } })
 
   const failure = await parentWs.next('signal-undelivered')

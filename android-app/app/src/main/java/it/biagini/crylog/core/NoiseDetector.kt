@@ -60,9 +60,9 @@ interface NoiseDetector {
 }
 
 /**
- * Le tre regolazioni del rilevamento, cosi' come viaggiano fra i telefoni.
+ * Le tre regolazioni del rilevamento, così come viaggiano fra i telefoni.
  *
- * La soglia e' in dBFS e non in "sensibilita'": e' il valore che il
+ * La soglia è in dBFS e non in "sensibilità": è il valore che il
  * rilevatore usa davvero, e la traduzione per il cursore la fa ciascuna UI con
  * [NoiseSensitivity], la stessa su entrambi i telefoni.
  */

@@ -2,7 +2,7 @@ FROM node:24-alpine
 
 WORKDIR /app
 
-# ws e' l'unica dipendenza runtime: Node non ha un server WebSocket nativo.
+# ws è l'unica dipendenza runtime: Node non ha un server WebSocket nativo.
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
@@ -23,8 +23,8 @@ USER node
 EXPOSE 8080
 
 # Il tag della release, passato al build. Sta qui in fondo e non accanto alle
-# altre ENV perche' cambia a ogni release: sopra invaliderebbe la cache di
-# `npm ci` ogni volta. Senza build-arg resta "dev", che e' la verita' per
+# altre ENV perché cambia a ogni release: sopra invaliderebbe la cache di
+# `npm ci` ogni volta. Senza build-arg resta "dev", che è la verità per
 # un'immagine costruita a mano.
 ARG CRYLOG_VERSION=dev
 ENV CRYLOG_VERSION=$CRYLOG_VERSION

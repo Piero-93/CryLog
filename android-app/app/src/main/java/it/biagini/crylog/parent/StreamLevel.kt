@@ -32,7 +32,7 @@ object StreamLevel {
      * nessuno.
      *
      * Lo stato ICE dice che la connessione regge, non che stia trasportando
-     * qualcosa: una sessione "connessa" e muta e' esattamente il silenzio
+     * qualcosa: una sessione "connessa" e muta è esattamente il silenzio
      * ambiguo che un baby monitor non puo permettersi. Questo e l unico punto
      * in cui i pacchetti audio arrivano davvero, quindi e qui che si misura.
      */

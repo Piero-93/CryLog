@@ -59,8 +59,8 @@ jobs:
             echo "$GOOGLE_SERVICES" | base64 -d > android-app/app/google-services.json
           fi
 
-      # La chiave di firma e' l'identita' dell'app per sempre: se cambia, le
-      # installazioni esistenti non si aggiornano piu' e vanno disinstallate.
+      # La chiave di firma è l'identità dell'app per sempre: se cambia, le
+      # installazioni esistenti non si aggiornano più e vanno disinstallate.
       - name: Chiave di firma
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}

@@ -41,10 +41,10 @@ import kotlinx.coroutines.flow.asStateFlow
 object AlertState {
 
     /**
-     * Se c'e' un avviso che sta insistendo in questo momento.
+     * Se c'è un avviso che sta insistendo in questo momento.
      *
      * Osservabile e non solo leggibile: la schermata deve poter offrire un modo
-     * di zittirlo. Senza, un avviso partito mentre l'app e' gia' aperta non
+     * di zittirlo. Senza, un avviso partito mentre l'app è già aperta non
      * aveva nessun comando che lo fermasse — la notifica che lo avrebbe
      * scartato spariva al primo tocco, e restava solo aspettare il tetto dei
      * cinque minuti.

@@ -30,8 +30,8 @@ export const GRAPH = `  // --- Il grafico dei livelli --------------------------
 
   // Il livello che vede il rilevatore del Nursery Node, con la sua soglia,
   // dal canale dati che il Nursery apre accanto all'audio. Quello misurato qui
-  // e' l'audio arrivato, dopo codec ed elaborazione: una soglia disegnata
-  // sopra quello mentirebbe. Come nell'app, vale solo finche' arrivano sia i
+  // è l'audio arrivato, dopo codec ed elaborazione: una soglia disegnata
+  // sopra quello mentirebbe. Come nell'app, vale solo finché arrivano sia i
   // livelli sia i pacchetti audio: un canale vivo accanto a un audio fermo
   // mostrerebbe una cameretta che si muove mentre non si sente niente.
   const detectorHistory = new Float32Array(SLOTS).fill(SILENCE_DB)
@@ -121,7 +121,7 @@ export const GRAPH = `  // --- Il grafico dei livelli --------------------------
           }
         })
       } catch {
-        // Una connessione gia' chiusa non ha statistiche: ci pensa stopMeter.
+        // Una connessione già chiusa non ha statistiche: ci pensa stopMeter.
       }
     }, 500)
   }
@@ -167,7 +167,7 @@ export const GRAPH = `  // --- Il grafico dei livelli --------------------------
       await $('audio').play()
       setState('in ascolto', 'live')
     } catch {
-      // L'autoplay puo' rifiutare se il gesto dell'utente e' ormai scaduto:
+      // L'autoplay può rifiutare se il gesto dell'utente è ormai scaduto:
       // dirlo, invece di restare muti senza spiegazioni.
       setState('audio bloccato dal browser: tocca di nuovo Ascolta', 'bad')
     }
@@ -175,7 +175,7 @@ export const GRAPH = `  // --- Il grafico dei livelli --------------------------
 
   const openPeer = () => {
     // Nessun server ICE: sulla tailnet i due capi si vedono direttamente, e un
-    // TURN non c'e' comunque.
+    // TURN non c'è comunque.
     const conn = new RTCPeerConnection({ iceServers: [] })
 
     conn.ondatachannel = (event) => {
@@ -185,7 +185,7 @@ export const GRAPH = `  // --- Il grafico dei livelli --------------------------
     conn.ontrack = (event) => {
       $('audio').srcObject = event.streams[0]
       // Il grafico legge lo stesso stream che sta suonando: in Chrome un
-      // MediaStream non scorre finche' qualcuno non lo riproduce davvero.
+      // MediaStream non scorre finché qualcuno non lo riproduce davvero.
       startMeter(event.streams[0])
       play()
     }
@@ -307,7 +307,7 @@ export const GRAPH = `  // --- Il grafico dei livelli --------------------------
     $('listen').classList.add('ghost')
     $('listen').disabled = false
 
-    // La connessione all'Hub e' gia' aperta se questo browser era accoppiato;
+    // La connessione all'Hub è già aperta se questo browser era accoppiato;
     // altrimenti si apre ora, e la richiesta parte al benvenuto.
     if (ws && greeted) return requestStream()
     setState("connessione all'Hub…")
@@ -320,8 +320,8 @@ export const GRAPH = `  // --- Il grafico dei livelli --------------------------
   }
 
   /**
-   * La connessione all'Hub resta aperta finche' la pagina e' aperta, non solo
-   * mentre si ascolta: le impostazioni del rilevamento arrivano da li', e
+   * La connessione all'Hub resta aperta finché la pagina è aperta, non solo
+   * mentre si ascolta: le impostazioni del rilevamento arrivano da lì, e
    * regolarle non deve costare l'apertura di uno stream.
    */
   const connectHub = () => {
@@ -337,7 +337,7 @@ export const GRAPH = `  // --- Il grafico dei livelli --------------------------
       try {
         onHubMessage(JSON.parse(event.data))
       } catch {
-        // Un messaggio illeggibile non deve buttare giu' la sessione.
+        // Un messaggio illeggibile non deve buttare giù la sessione.
       }
     }
 
@@ -350,7 +350,7 @@ export const GRAPH = `  // --- Il grafico dei livelli --------------------------
       showDetection()
 
       if (!wasGreeted && await tokenRejected(token)) {
-        // Rifiutato davvero: il token si butta via, cosi' il prossimo
+        // Rifiutato davvero: il token si butta via, così il prossimo
         // Ascolta riaccoppia invece di ripetere per sempre lo stesso errore.
         localStorage.removeItem(DEVICE)
         showPairBox()
@@ -363,7 +363,7 @@ export const GRAPH = `  // --- Il grafico dei livelli --------------------------
     }
   }
 
-  // Una chiusura prima del benvenuto puo' essere un token rifiutato o solo
+  // Una chiusura prima del benvenuto può essere un token rifiutato o solo
   // un Hub che non risponde, e il browser non dice quale: lo si chiede. Senza,
   // un Hub in riavvio faceva dimenticare a questo browser il suo accoppiamento.
   const tokenRejected = async (token) => {

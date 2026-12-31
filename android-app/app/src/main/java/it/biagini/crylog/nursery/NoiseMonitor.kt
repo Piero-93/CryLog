@@ -112,8 +112,8 @@ object NoiseMonitor {
     /**
      * L'ultimo cambio arrivato da remoto.
      *
-     * La schermata deve spostare i cursori e dire chi e' stato: chi e' in
-     * cameretta altrimenti vedrebbe il telefono diventare piu' o meno
+     * La schermata deve spostare i cursori e dire chi è stato: chi è in
+     * cameretta altrimenti vedrebbe il telefono diventare più o meno
      * sensibile senza una ragione.
      */
     private val _remoteChange = MutableStateFlow<RemoteChange?>(null)

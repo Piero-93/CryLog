@@ -86,12 +86,12 @@ class NoiseMonitorService : Service() {
     @Volatile private var talkBackActive = false
 
     /**
-     * Se la cattura e la connessione sono gia' in piedi.
+     * Se la cattura e la connessione sono già in piedi.
      *
-     * `onStartCommand` puo' essere richiamato su un servizio gia' avviato, e
+     * `onStartCommand` può essere richiamato su un servizio già avviato, e
      * senza questa guardia rifaceva tutto da capo: fermava la cattura audio,
      * azzerava il rilevatore — perdendo anche il suo cooldown — e riapriva la
-     * connessione all'Hub. Dal lato dell'Hub quella riapertura e' un Nursery
+     * connessione all'Hub. Dal lato dell'Hub quella riapertura è un Nursery
      * Node che sparisce e torna, con l'allarme "nessuno sta sorvegliando" che
      * ne consegue: succedeva ogni pochi secondi senza che niente fosse rotto.
      */
@@ -150,7 +150,7 @@ class NoiseMonitorService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            // "Interrompi" dalla notifica e' una richiesta come il pulsante
+            // "Interrompi" dalla notifica è una richiesta come il pulsante
             // nell'app. Senza, onDestroy lo prendeva per un servizio morto da
             // solo: avviso di sorveglianza interrotta su questo telefono,
             // allarme ai Parent Node e ripartenza alla prossima apertura.
@@ -181,10 +181,10 @@ class NoiseMonitorService : Service() {
 
         // Le regolazioni si applicano a caldo. Fermare e riavviare il servizio
         // faceva cadere il WebSocket, e per l'Hub un Nursery Node che sparisce e
-        // torna e' un Nursery Node offline: cambiare la sensibilita' mandava un
+        // torna è un Nursery Node offline: cambiare la sensibilità mandava un
         // falso allarme a tutti i Parent, e faceva scattare qui la notifica
         // "non sto sorvegliando". Il rilevatore invece si ricrea davvero,
-        // perche' soglia e tempi sono suoi.
+        // perché soglia e tempi sono suoi.
         if (intent?.action == ACTION_RELOAD) {
             if (running) {
                 detector = buildDetector()
@@ -194,7 +194,7 @@ class NoiseMonitorService : Service() {
             }
         }
 
-        // Gia' in ascolto: non c'e' niente da rifare. Le impostazioni si
+        // Già in ascolto: non c'è niente da rifare. Le impostazioni si
         // applicano fermando e riavviando il servizio, e quel percorso passa da
         // onDestroy, che rimette `running` a false.
         if (running) return START_STICKY
@@ -251,7 +251,7 @@ class NoiseMonitorService : Service() {
             // Un livello ogni due secondi: abbastanza per capire dai log perche
             // un rumore non e stato rilevato. Spento salvo richiesta esplicita:
             // e l'unica riga che il Nursery scrive in continuazione, e da sola
-            // riempie il buffer di logcat, che cosi' non tiene piu' la storia
+            // riempie il buffer di logcat, che così non tiene più la storia
             // delle sessioni. Per riaccenderlo:
             //     adb shell setprop log.tag.CryLogMonitor DEBUG
             if (blocks++ % 20 == 0 && Log.isLoggable(TAG, Log.DEBUG)) {
@@ -352,7 +352,7 @@ class NoiseMonitorService : Service() {
     /**
      * Applica le impostazioni chieste da un Parent Node.
      *
-     * Le salva come se le avesse regolate chi e' in cameretta: sono le stesse
+     * Le salva come se le avesse regolate chi è in cameretta: sono le stesse
      * impostazioni, e al prossimo avvio devono essere ancora queste.
      */
     private fun applyRemote(request: HubMessage.Configure) {
@@ -400,7 +400,7 @@ class NoiseMonitorService : Service() {
         transport = null
         NoiseMonitor.setArmed(false)
         // Con `armed` spento qualcuno ha chiesto di smettere, e l'Hub deve
-        // saperlo: per i Parent Node e' un avviso, non un allarme.
+        // saperlo: per i Parent Node è un avviso, non un allarme.
         client.disconnect(if (store.armed) 1000 else HubProtocol.CLOSE_MONITORING_STOPPED)
         super.onDestroy()
     }
@@ -408,10 +408,10 @@ class NoiseMonitorService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     /**
-     * Tiene sveglia la CPU finche' si ascolta.
+     * Tiene sveglia la CPU finché si ascolta.
      *
      * Il servizio in foreground protegge dall'essere uccisi, non dal sonno: a
-     * schermo spento la CPU puo' fermarsi, un processo fermo non risponde ai
+     * schermo spento la CPU può fermarsi, un processo fermo non risponde ai
      * ping, e dopo novanta secondi l'Hub lo da' per sparito.
      */
     private fun acquireWakeLock() {

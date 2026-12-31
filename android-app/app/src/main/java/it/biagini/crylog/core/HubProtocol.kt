@@ -64,8 +64,8 @@ sealed interface HubMessage {
     /**
      * Le impostazioni di rilevamento di un Nursery Node.
      *
-     * [changedBy] e' il Parent Node che le ha appena cambiate, o null se le ha
-     * regolate il Nursery stesso o se e' solo il loro stato attuale.
+     * [changedBy] è il Parent Node che le ha appena cambiate, o null se le ha
+     * regolate il Nursery stesso o se è solo il loro stato attuale.
      */
     data class Detection(
         val nurseryId: String,
@@ -110,7 +110,7 @@ object HubProtocol {
      * Chiusura di un Nursery Node fermato a mano.
      *
      * L'Hub la annuncia come `stopped`, e i Parent Node avvisano senza
-     * allarme. Una chiusura normale non basta a dirlo: e' anche quella di
+     * allarme. Una chiusura normale non basta a dirlo: è anche quella di
      * ogni riconnessione.
      */
     const val CLOSE_MONITORING_STOPPED = 4001

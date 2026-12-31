@@ -78,7 +78,7 @@ export function attachWebSocket({ server, db, config, registry, fcm, log = conso
     }
     if (url.pathname !== '/ws') return rejectUpgrade(socket, 404, 'Not Found')
 
-    // Il token puo' arrivare nell'header o in query: alcuni client WebSocket
+    // Il token può arrivare nell'header o in query: alcuni client WebSocket
     // non permettono header custom durante l'handshake.
     const token = bearerToken(req) ?? url.searchParams.get('token')
     if (!token) return rejectUpgrade(socket, 401, 'Unauthorized')
@@ -111,7 +111,7 @@ export function attachWebSocket({ server, db, config, registry, fcm, log = conso
     const delivered = registry.broadcastToRole('parent', message)
 
     // Un Nursery Node che sparisce va detto anche a chi ha l'app chiusa: da
-    // quel momento nessuno sta sorvegliando, ed e' l'informazione piu'
+    // quel momento nessuno sta sorvegliando, ed è l'informazione più
     // importante che questo sistema possa dare.
     const targets = selectPushTargets(db.listDevicesByRole('parent'), registry.isOnline)
     for (const parent of targets) {
@@ -133,7 +133,7 @@ export function attachWebSocket({ server, db, config, registry, fcm, log = conso
       role: device.role,
       name: device.name,
       lastSeenAt: at,
-      // Da quando questa sessione e' aperta: il Parent Node lo mostra come
+      // Da quando questa sessione è aperta: il Parent Node lo mostra come
       // tempo di sorveglianza.
       connectedAt: at,
       send(message) {
@@ -172,16 +172,16 @@ export function attachWebSocket({ server, db, config, registry, fcm, log = conso
         if (!nursery) continue
         connection.send(nurseryOnline(nursery, other.connectedAt))
         // Senza, i controlli del rilevamento restavano vuoti fino alla
-        // prossima modifica, che da un Parent non si puo' fare alla cieca.
+        // prossima modifica, che da un Parent non si può fare alla cieca.
         if (other.detection) connection.send(detection(nursery, other.detection))
       }
     }
     log.info(`connesso: ${device.role} "${device.name}" (${device.id})`)
 
-    // Due socket dello stesso Nursery Node si coprono a vicenda: finche' uno
+    // Due socket dello stesso Nursery Node si coprono a vicenda: finché uno
     // resta vivo, la caduta dell'altro non viene annunciata a nessuno.
     if (device.role === 'nursery' && previous.length > 0) {
-      log.warn(`nursery "${device.name}" ha gia' ${previous.length} connessioni aperte`)
+      log.warn(`nursery "${device.name}" ha già ${previous.length} connessioni aperte`)
     }
 
     // Senza token FCM un Parent Node non riceve niente ad app chiusa, e prima
@@ -231,7 +231,7 @@ export function attachWebSocket({ server, db, config, registry, fcm, log = conso
       db.touchDevice(device.id, now())
       log.info(`disconnesso: ${device.role} "${device.name}"`)
       if (device.role === 'nursery' && !registry.isOnline(device.id)) {
-        // Fermato a mano: i Parent Node vanno avvisati lo stesso, perche' da
+        // Fermato a mano: i Parent Node vanno avvisati lo stesso, perché da
         // ora nessuno sorveglia, ma senza l'allarme di un guasto. Se a
         // chiuderlo è stato l'Hub perché non rispondeva al ping, il motivo
         // resta "timeout", come quando lo dichiara il watchdog.
@@ -292,7 +292,7 @@ export function attachWebSocket({ server, db, config, registry, fcm, log = conso
         }
         const delivered = registry.broadcastToRole('parent', noiseEvent(event, device))
 
-        // Chi non ha il WebSocket aperto viene raggiunto dalla push: e' il caso
+        // Chi non ha il WebSocket aperto viene raggiunto dalla push: è il caso
         // normale di notte, con l'app chiusa e il telefono in Doze.
         const targets = selectPushTargets(db.listDevicesByRole('parent'), registry.isOnline)
         for (const parent of targets) {
@@ -321,8 +321,8 @@ export function attachWebSocket({ server, db, config, registry, fcm, log = conso
           connection.send(error('role_not_allowed'))
           return
         }
-        // Tenuto in memoria e non nel database: vale finche' il Nursery Node
-        // e' collegato, e a ogni connessione lo riannuncia lui.
+        // Tenuto in memoria e non nel database: vale finché il Nursery Node
+        // è collegato, e a ogni connessione lo riannuncia lui.
         connection.detection = {
           thresholdDb: message.thresholdDb,
           minDurationMs: message.minDurationMs,
@@ -345,9 +345,9 @@ export function attachWebSocket({ server, db, config, registry, fcm, log = conso
           connection.send(error('invalid_recipient'))
           return
         }
-        // Non si conserva per dopo: applicare una sensibilita' decisa ore
-        // prima, al ritorno del Nursery Node, sorprenderebbe chi e' in
-        // cameretta senza che nessuno se lo ricordi piu'.
+        // Non si conserva per dopo: applicare una sensibilità decisa ore
+        // prima, al ritorno del Nursery Node, sorprenderebbe chi è in
+        // cameretta senza che nessuno se lo ricordi più.
         const targets = registry.listByDevice(nursery.id)
         const request = configure(device.id, device.name, message)
         if (targets.filter((target) => target.send(request)).length === 0) {
@@ -367,7 +367,7 @@ export function attachWebSocket({ server, db, config, registry, fcm, log = conso
       case 'signal': {
         // Il payload non viene letto: SDP e candidati ICE restano affari dei
         // due telefoni. Qui si controlla solo che il destinatario esista e sia
-        // raggiungibile, perche' chi aspetta uno stream deve sapere se e' vano.
+        // raggiungibile, perché chi aspetta uno stream deve sapere se è vano.
         const recipient = db.findDeviceById(message.to)
         if (!recipient) {
           connection.send(signalUndelivered(message.to, 'unknown_device'))
@@ -413,14 +413,14 @@ export function attachWebSocket({ server, db, config, registry, fcm, log = conso
   return {
     wss,
     onStale(connection) {
-      // Un Nursery Node che si e' riconnesso da un'altra rete lascia indietro
-      // il socket vecchio, che scade: non e' il Nursery a essere sparito. Conta
+      // Un Nursery Node che si è riconnesso da un'altra rete lascia indietro
+      // il socket vecchio, che scade: non è il Nursery a essere sparito. Conta
       // solo un altro socket che si fa ancora sentire, non uno che sta
       // scadendo nello stesso giro del watchdog.
       const alive = registry.listByDevice(connection.deviceId).some((other) =>
         other !== connection && now() - other.lastSeenAt <= config.offlineAfterMs)
       if (alive) {
-        log.info(`chiusa una connessione scaduta di "${connection.name}", un'altra e' viva`)
+        log.info(`chiusa una connessione scaduta di "${connection.name}", un'altra è viva`)
       } else {
         announceNurseryGone(connection, 'timeout')
       }

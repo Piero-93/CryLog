@@ -17,7 +17,7 @@
     <!--
       Livello monochrome per il tema dinamico di Android 13: il sistema tinge
       questa silhouette con i colori dell'utente. Ricavata dall'arte per
-      luminanza, e rimpicciolita nella safe zone da 66dp perche' il monochrome
+      luminanza, e rimpicciolita nella safe zone da 66dp perché il monochrome
       segue le regole del primo piano, non quelle dello sfondo.
     -->
     <monochrome android:drawable="@drawable/ic_launcher_mono" />

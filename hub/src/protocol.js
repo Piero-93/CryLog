@@ -19,7 +19,7 @@ export const ROLES = ['nursery', 'parent']
 
 // Il codice con cui un Nursery Node chiude quando qualcuno ha premuto
 // "Interrompi". Una chiusura normale non basta a dirlo: l'app la usa anche per
-// riconnettersi. Se il frame non arriva, perche' la rete e' gia' caduta,
+// riconnettersi. Se il frame non arriva, perché la rete è già caduta,
 // resta il timeout e con lui l'allarme: sbagliare costa un avviso di troppo,
 // mai uno di meno.
 export const CLOSE_MONITORING_STOPPED = 4001
@@ -73,7 +73,7 @@ export function parseClientMessage(raw) {
       return parseDetection(msg, { changedBy })
     }
 
-    // Stessi valori, piu' il destinatario: un Parent Node che regola un
+    // Stessi valori, più il destinatario: un Parent Node che regola un
     // Nursery Node deve dire quale.
     case 'configure': {
       if (typeof msg.to !== 'string' || msg.to.length === 0) {
@@ -97,10 +97,10 @@ export function parseClientMessage(raw) {
 /**
  * I limiti delle impostazioni di rilevamento.
  *
- * Sono quelli che l'app puo' produrre, con un po' di margine: l'Hub li
- * controlla perche' un valore assurdo arrivato da un altro telefono — una
+ * Sono quelli che l'app può produrre, con un po' di margine: l'Hub li
+ * controlla perché un valore assurdo arrivato da un altro telefono — una
  * soglia a zero, una pausa di un giorno — spegnerebbe gli avvisi in silenzio,
- * e chi e' in cameretta non ha modo di accorgersene.
+ * e chi è in cameretta non ha modo di accorgersene.
  */
 export const DETECTION_LIMITS = {
   thresholdDb: [-60, -5],
@@ -158,8 +158,8 @@ export const error = (code) => ({ type: 'error', code })
 /**
  * Le impostazioni correnti di un Nursery Node, per i Parent Node.
  *
- * [changedBy] e' il nome del Parent Node che le ha appena cambiate, o null se
- * le ha regolate il Nursery stesso o se e' solo il loro stato.
+ * [changedBy] è il nome del Parent Node che le ha appena cambiate, o null se
+ * le ha regolate il Nursery stesso o se è solo il loro stato.
  */
 export const detection = (nursery, settings, changedBy = null) => ({
   type: 'detection',
@@ -185,7 +185,7 @@ export const configure = (fromDeviceId, fromName, settings) => ({
  * Instradamento del signaling WebRTC.
  *
  * L'Hub non guarda dentro il payload: offer, answer e candidati ICE gli sono
- * opachi. Fa il postino fra due dispositivi accoppiati, e questo basta perche'
+ * opachi. Fa il postino fra due dispositivi accoppiati, e questo basta perché
  * il media viaggi poi da telefono a telefono senza passargli davanti.
  */
 export function parseSignal(msg) {
@@ -205,7 +205,7 @@ export const signal = (fromDeviceId, fromName, payload) => ({
   payload,
 })
 
-/** Il destinatario non e' raggiungibile: chi ha chiesto lo stream deve saperlo. */
+/** Il destinatario non è raggiungibile: chi ha chiesto lo stream deve saperlo. */
 export const signalUndelivered = (to, reason) => ({
   type: 'signal-undelivered',
   to,

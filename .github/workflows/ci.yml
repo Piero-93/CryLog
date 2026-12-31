@@ -50,7 +50,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       # I test prima del build: protocollo, detector e codice di pairing sono
-      # JVM puri e rispondono in pochi secondi. Se qualcosa e' rotto lo dicono
+      # JVM puri e rispondono in pochi secondi. Se qualcosa è rotto lo dicono
       # prima che parta la compilazione, non dopo.
       - run: ./gradlew test --no-daemon
 

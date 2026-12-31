@@ -26,7 +26,7 @@ import { createRateLimits } from './ratelimit.js'
 
 const SILENT = { info() {}, warn() {}, error() {} }
 
-// Tutto il cablaggio vive qui e non in index.js, cosi' un test puo' istanziare
+// Tutto il cablaggio vive qui e non in index.js, così un test può istanziare
 // un Hub completo su una porta effimera senza avviare un processo.
 export function createHub({ config, db, adminToken, fcm = createFcmSender(), log = console, now = Date.now }) {
   const startedAt = now()

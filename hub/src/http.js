@@ -167,9 +167,9 @@ export function createHttpHandler({ db, config, adminToken, registry, log, start
     }
 
     if (method === 'POST' && path === '/pairing-codes') {
-      // Anche un dispositivo gia' accoppiato puo' invitarne un altro: altrimenti
+      // Anche un dispositivo già accoppiato può invitarne un altro: altrimenti
       // aggiungere un telefono richiederebbe un terminale e l'admin token, cosa
-      // impossibile proprio quando serve, cioe' lontano da casa.
+      // impossibile proprio quando serve, cioè lontano da casa.
       if (!isAdmin(req) && !requireDevice(req)) return send(res, 401, { error: 'unauthorized' })
       const code = generatePairingCode()
       const createdAt = now()
@@ -212,10 +212,10 @@ export function createHttpHandler({ db, config, adminToken, registry, log, start
     // Dice se un codice va bene, senza consumarlo.
     //
     // Esiste per far scoprire un codice sbagliato dove il codice si scrive, e
-    // non due schermate piu' avanti. Non crea niente e non consuma niente: se
+    // non due schermate più avanti. Non crea niente e non consuma niente: se
     // l'utente abbandona, l'Hub resta come prima.
     //
-    // Nota: e' un oracolo, dice se un codice esiste. Lo e' gia' /pair, che pero'
+    // Nota: è un oracolo, dice se un codice esiste. Lo è già /pair, che però
     // consuma quando indovina; qui si può sondare a costo zero. Per questo
     // condivide con /pair il limite di tentativi per indirizzo.
     if (method === 'POST' && path === '/pairing-codes/verify') {
@@ -278,7 +278,7 @@ export function createHttpHandler({ db, config, adminToken, registry, log, start
 
     // Cambiare ruolo senza rifare il pairing.
     //
-    // Il dispositivo e' gia' noto e ha gia' il suo token: obbligarlo a
+    // Il dispositivo è già noto e ha già il suo token: obbligarlo a
     // ricominciare da un codice nuovo non aggiungeva sicurezza, aggiungeva
     // solo passaggi. Conseguenza accettata: un token rubato ora permette
     // entrambi i ruoli invece di uno solo.
@@ -298,9 +298,9 @@ export function createHttpHandler({ db, config, adminToken, registry, log, start
       log.info(`ruolo cambiato: "${device.name}" ${device.role} -> ${role} ("${name}")`)
 
       // Le connessioni aperte portano ancora il ruolo vecchio, e il fan-out
-      // smista per ruolo. Chiuderle e' piu' semplice che mutarle a caldo, e il
+      // smista per ruolo. Chiuderle è più semplice che mutarle a caldo, e il
       // client si riconnette da solo: se era un Nursery, il close avvisa anche
-      // i Parent che non c'e' piu'.
+      // i Parent che non c'è più.
       for (const connection of registry.listByDevice(device.id)) connection.terminate()
 
       return send(res, 200, { id: device.id, role, name })

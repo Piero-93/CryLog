@@ -35,7 +35,7 @@ export const config = {
 
   // Un Nursery Node considerato vivo deve farsi sentire entro offlineAfterMs.
   // Tre battiti persi prima di dichiararlo offline: un falso allarme notturno
-  // costa piu' di qualche secondo di ritardo.
+  // costa più di qualche secondo di ritardo.
   heartbeatIntervalMs: int('CRYLOG_HEARTBEAT_MS', 30_000),
   offlineAfterMs: int('CRYLOG_OFFLINE_AFTER_MS', 90_000),
   watchdogTickMs: int('CRYLOG_WATCHDOG_TICK_MS', 15_000),

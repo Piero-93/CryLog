@@ -147,7 +147,7 @@ export function openDatabase(dataDir) {
       const row = stmt.pairingCodeByHash.get(codeHash)
       return row && { codeHash: row.code_hash, createdAt: row.created_at, expiresAt: row.expires_at, usedAt: row.used_at }
     },
-    // Ritorna false se il codice era gia' stato usato: l'atomicita' della UPDATE
+    // Ritorna false se il codice era già stato usato: l'atomicità della UPDATE
     // impedisce che due device in corsa consumino lo stesso codice.
     consumePairingCode: (codeHash, at) => stmt.consumePairingCode.run(at, codeHash).changes > 0,
     deleteExpiredPairingCodes: (now) => stmt.deleteExpiredCodes.run(now).changes,

@@ -64,9 +64,9 @@ class DeviceStore(context: Context) {
      * Il Nursery Node che questo Parent ascolta.
      *
      * Senza, il Parent seguiva l'ultimo che si annunciava: con due accesi
-     * cambiava stanza da solo e in silenzio, che su un baby monitor non e' una
-     * comodita' mancante ma un guasto. Il primo che si vede viene adottato, e
-     * da li' in poi gli altri annunci non spostano niente.
+     * cambiava stanza da solo e in silenzio, che su un baby monitor non è una
+     * comodità mancante ma un guasto. Il primo che si vede viene adottato, e
+     * da lì in poi gli altri annunci non spostano niente.
      */
     var preferredNurseryId: String?
         get() = prefs.getString(KEY_NURSERY, null)
@@ -113,7 +113,7 @@ class DeviceStore(context: Context) {
         get() = prefs.getBoolean(KEY_CONTINUOUS, false)
         set(value) = prefs.edit().putBoolean(KEY_CONTINUOUS, value).apply()
 
-    /** Se l'avviso sull'avvio automatico e' gia' stato mostrato e archiviato. */
+    /** Se l'avviso sull'avvio automatico è già stato mostrato e archiviato. */
     var autostartNoticeSeen: Boolean
         get() = prefs.getBoolean(KEY_AUTOSTART_SEEN, false)
         set(value) = prefs.edit().putBoolean(KEY_AUTOSTART_SEEN, value).apply()
@@ -173,7 +173,7 @@ class DeviceStore(context: Context) {
             .remove(KEY_NAME)
             // Chi si riaccoppia riparte da zero: tenere il Nursery Node di
             // prima significherebbe restare agganciati a un id che dopo un
-            // nuovo pairing sull'Hub non esiste piu'.
+            // nuovo pairing sull'Hub non esiste più.
             .remove(KEY_NURSERY)
             .apply()
     }
@@ -196,7 +196,7 @@ class DeviceStore(context: Context) {
         const val KEY_MUTED_UNTIL = "alerts_muted_until"
         const val KEY_AUTOSTART_SEEN = "autostart_notice_seen"
         // Il nome viene da quando il token era "in attesa": cambiarlo farebbe
-        // perdere quello gia' salvato sui telefoni installati.
+        // perdere quello già salvato sui telefoni installati.
         const val KEY_FCM_TOKEN = "fcm_token_pending"
         const val KEY_NURSERY = "preferred_nursery_id"
     }

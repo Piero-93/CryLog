@@ -63,8 +63,8 @@ val COOLDOWN_PRESETS = listOf(
  * Le tre regolazioni del rilevamento, uguali sui due telefoni.
  *
  * Il Parent Node le mostra per il Nursery Node che ascolta: stesse parole e
- * stessi cursori, perche' lo stesso valore deve leggersi allo stesso modo da
- * chi e' in cameretta e da chi e' in salotto.
+ * stessi cursori, perché lo stesso valore deve leggersi allo stesso modo da
+ * chi è in cameretta e da chi è in salotto.
  */
 @Composable
 fun DetectionControls(

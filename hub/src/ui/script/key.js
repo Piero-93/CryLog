@@ -175,7 +175,7 @@ export const KEY = `  // --- La chiave dell'Hub --------------------------------
       $('roomState').textContent = 'Hub non raggiungibile'
       setEmpty(list, 'Hub non raggiungibile')
       // Senza la lista non si sa se il Nursery Node sia collegato: il pulsante
-      // resterebbe com'era, promettendo qualcosa che non si puo' sapere.
+      // resterebbe com'era, promettendo qualcosa che non si può sapere.
       if (!listening) {
         $('listen').disabled = true
         setState('Hub non raggiungibile')

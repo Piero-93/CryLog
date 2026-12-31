@@ -60,7 +60,7 @@ class NurseryChoiceTest {
     @Test
     fun `se il preferito non e collegato si segue l unico disponibile`() {
         // Senza questo, sostituire il telefono della cameretta lascerebbe il
-        // Parent agganciato a un identificativo che sull'Hub non esiste piu',
+        // Parent agganciato a un identificativo che sull'Hub non esiste più,
         // sordo a quello nuovo e senza un modo di dirglielo.
         assertTrue(NurseryChoice.shouldAdopt(preferredId = casa, incomingId = altro, watchingLive = false))
     }

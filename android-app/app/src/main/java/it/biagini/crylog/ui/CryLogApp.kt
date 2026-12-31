@@ -132,7 +132,7 @@ private fun RoleCard(
     onClick: () -> Unit,
     selected: Boolean? = null,
 ) {
-    // Quando c'e' una scelta in corso la carta la mostra da se': un pallino
+    // Quando c'è una scelta in corso la carta la mostra da se': un pallino
     // acceso e il colore che cambia dicono in un colpo d'occhio quello che una
     // riga "Scelto: ..." sotto costringeva a leggere.
     val chosen = selected == true
@@ -209,8 +209,8 @@ private fun ConnectForm(
                 onValueChange = { hubUrl = it },
                 label = { Text("Indirizzo dell'Hub") },
                 placeholder = {
-                    // Piu' chiaro del testo normale: a piena opacita' sembrava un
-                    // indirizzo gia' scritto, e non si capiva se andasse cancellato.
+                    // Più chiaro del testo normale: a piena opacità sembrava un
+                    // indirizzo già scritto, e non si capiva se andasse cancellato.
                     Text(
                         "https://crylog.tuo-tailnet.ts.net",
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
