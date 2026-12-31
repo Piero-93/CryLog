@@ -48,9 +48,8 @@ import it.biagini.crylog.hub.HubClient
 import it.biagini.crylog.nursery.BootReceiver
 import it.biagini.crylog.nursery.NoiseMonitor
 import it.biagini.crylog.nursery.NoiseMonitorService
+import it.biagini.crylog.hub.AppUpdateController
 import it.biagini.crylog.hub.AppUpdater
-import it.biagini.crylog.hub.InstallOutcome
-import it.biagini.crylog.hub.InstallResultReceiver
 import it.biagini.crylog.parent.AlertNotifier
 import it.biagini.crylog.parent.Alerter
 import it.biagini.crylog.parent.ContinuousListening
@@ -771,114 +770,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- Aggiornamento dell'app ---
 
-    private val updater = AppUpdater(application)
-    private val _update = MutableStateFlow<UpdateState>(UpdateState.None)
+    private val updates = AppUpdateController(viewModelScope, store, client, AppUpdater(application))
 
     /** Se l'Hub offre una versione più nuova, e a che punto è l'installazione. */
-    val update: StateFlow<UpdateState> = _update.asStateFlow()
+    val update: StateFlow<UpdateState> = updates.state
 
-    init {
-        // Un'installazione riuscita termina il processo prima di poter pulire.
-        updater.cleanup()
+    fun checkForUpdate() = updates.checkForUpdate()
 
-        viewModelScope.launch {
-            InstallResultReceiver.outcomes.collect { outcome ->
-                val release = when (val current = _update.value) {
-                    is UpdateState.Installing -> current.release
-                    is UpdateState.Failed -> current.release
-                    else -> return@collect
-                }
-                updater.cleanup()
-                _update.value = when (outcome) {
-                    // L'utente ha cambiato idea: la card resta, non è un errore.
-                    InstallOutcome.Cancelled -> release?.let { UpdateState.Available(it) } ?: UpdateState.None
-                    is InstallOutcome.Failed -> UpdateState.Failed(release, outcome.message)
-                }
-            }
-        }
-    }
-
-    /**
-     * Chiede all'Hub se ha un APK più nuovo di questo.
-     *
-     * Parte all'apertura dell'app e non blocca nulla: un Hub che non risponde,
-     * o che non porta nessun APK, non deve farsi notare. Non c'è un limite di
-     * frequenza: è una richiesta di poche righe al proprio Hub, e un limite
-     * nascondeva la card per minuti proprio dopo aver aggiornato l'Hub.
-     */
-    fun checkForUpdate() {
-        val url = store.hubUrl ?: return
-        val token = store.deviceToken ?: return
-        if (!store.isPaired) return
-        // Non si disturba un download o un'installazione in corso.
-        if (_update.value !is UpdateState.None) return
-
-        viewModelScope.launch {
-            client.latestApp(url, token)
-                .onSuccess { release ->
-                    if (release != null && release.isNewerThan(updater.installedVersionCode) &&
-                        _update.value is UpdateState.None
-                    ) {
-                        _update.value = UpdateState.Available(release)
-                    }
-                }
-                .onFailure { Log.d(TAG, "controllo aggiornamenti: ${it.message}") }
-        }
-    }
-
-    /** Scarica l'APK, lo controlla e lo consegna al sistema. */
-    fun installUpdate() {
-        val release = when (val current = _update.value) {
-            is UpdateState.Available -> current.release
-            is UpdateState.Failed -> current.release ?: return
-            else -> return
-        }
-        val url = store.hubUrl ?: return
-        val token = store.deviceToken ?: return
-
-        if (!updater.canInstall()) {
-            _update.value = UpdateState.Failed(
-                release,
-                "Per installare serve il permesso «Installa app sconosciute» per CryLog. " +
-                    "Concedilo e tocca di nuovo.",
-            )
-            updater.openInstallPermissionSettings()
-            return
-        }
-
-        viewModelScope.launch {
-            _update.value = UpdateState.Downloading(release, 0)
-            val file = updater.prepare()
-
-            var lastPercent = 0
-            val downloaded = client.downloadApp(url, token, file) { received ->
-                val percent = (received * 100 / release.size).toInt().coerceIn(0, 100)
-                if (percent != lastPercent) {
-                    lastPercent = percent
-                    _update.value = UpdateState.Downloading(release, percent)
-                }
-            }
-            if (downloaded.isFailure) {
-                updater.cleanup()
-                _update.value = UpdateState.Failed(release, "Download non riuscito: ${downloaded.exceptionOrNull()?.message}.")
-                return@launch
-            }
-
-            val problem = updater.verify(release)
-            if (problem != null) {
-                updater.cleanup()
-                _update.value = UpdateState.Failed(release, problem)
-                return@launch
-            }
-
-            _update.value = UpdateState.Installing(release)
-            runCatching { updater.install() }.onFailure {
-                Log.e(TAG, "installazione non avviata", it)
-                updater.cleanup()
-                _update.value = UpdateState.Failed(release, "Non riesco ad avviare l'installazione: ${it.message}.")
-            }
-        }
-    }
+    fun installUpdate() = updates.installUpdate()
 
     fun connect() {
         val url = store.hubUrl ?: return
