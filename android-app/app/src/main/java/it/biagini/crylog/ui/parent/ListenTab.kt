@@ -26,6 +26,18 @@
 package it.biagini.crylog.ui.parent
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ColumnScope
+import it.biagini.crylog.core.NurseryInfo
+import it.biagini.crylog.ui.AppHeader
+import it.biagini.crylog.ui.PillShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -73,14 +85,12 @@ import it.biagini.crylog.parent.ContinuousListening
 import it.biagini.crylog.parent.DetectorLevel
 import it.biagini.crylog.parent.RemoteVideo
 import it.biagini.crylog.parent.StreamLevel
-import it.biagini.crylog.ui.AppHeader
 import it.biagini.crylog.ui.CollapsibleSection
 import it.biagini.crylog.ui.ConnectionBanner
 import it.biagini.crylog.ui.DetectionControls
 import it.biagini.crylog.ui.HeroCard
 import it.biagini.crylog.ui.HeroTone
 import it.biagini.crylog.ui.LevelChart
-import it.biagini.crylog.ui.NurseryPicker
 import it.biagini.crylog.ui.SettingSwitch
 import it.biagini.crylog.ui.SettingsCard
 import it.biagini.crylog.ui.Space
@@ -96,8 +106,9 @@ import kotlinx.coroutines.delay
 /**
  * La prima scheda: la cameretta, com'è adesso, e il modo di ascoltarla.
  *
- * Dall'alto: la cameretta scelta (cambia tutto quello che segue), le righe
- * che compaiono solo se serve, lo stato, l'ascolto e per ultime le regolazioni
+ * Dall'alto: la testata con la cameretta scelta (cambia tutto quello che
+ * segue), le righe che compaiono solo se serve, lo stato, l'azione principale
+ * (una sola alla volta), le modalità di ascolto e per ultime le regolazioni
  * che si toccano una volta e poi mai più.
  */
 @Composable
@@ -122,22 +133,27 @@ fun ListenTab(
     modifier: Modifier = Modifier,
 ) {
     TabPage(modifier) {
+        // Il nome della cameretta è il titolo: è la cosa di cui parla tutta la
+        // scheda. Con più Nursery Node il titolo è anche il selettore.
+        val roleLabel = if (state.role == Role.NURSERY) "Nursery Node" else "Parent Node"
         AppHeader(
-            title = if (state.role == Role.NURSERY) "Nursery Node" else "Parent Node",
-            subtitle = state.deviceName,
+            title = state.nurseryName ?: "Nessuna cameretta",
+            subtitle = "$roleLabel · ${state.deviceName}",
             connection = state.connection,
+            titleContent = if (state.nurseries.size >= 2) {
+                {
+                    NurseryTitle(
+                        title = state.nurseryName ?: "Nessuna cameretta",
+                        nurseries = state.nurseries,
+                        selectedId = state.preferredNurseryId,
+                        onSelect = viewModel::chooseNursery,
+                    )
+                }
+            } else {
+                null
+            },
         )
 
-        // Prima dell'ascolto: si sceglie la stanza, poi si decide come
-        // sentirla. Con un Nursery Node solo il menu non compare affatto.
-        NurseryPicker(
-            nurseries = state.nurseries,
-            selectedId = state.preferredNurseryId,
-            onSelect = viewModel::chooseNursery,
-        )
-
-        // Righe e card che compaiono solo quando serve: se non c'è niente da
-        // dire, la pagina comincia direttamente dallo stato.
         val losesAlerts = checks.losesAlerts(Role.PARENT)
         val disconnected = state.connection !is ConnectionState.Connected
 
@@ -165,31 +181,55 @@ fun ListenTab(
             }
 
             // Il banner compare solo quando c'è qualcosa da fare: a connessione
-            // buona lo stato lo dice già il pallino della testata, e una card che
+            // buona lo stato lo dice già la pillola della testata, e una card che
             // ripete "tutto bene" ruba spazio a quello che serve davvero.
             if (disconnected) {
                 ConnectionBanner(state.connection, onReconnect)
             }
         }
 
-        StatusCard(state = state, listening = continuous || state.stream is TransportState.Streaming)
+        val nurseryName = state.nurseryName
+        val connected = !disconnected
+        val onDemand = !continuous && nurseryName != null
 
-        if (!continuous && state.nurseryName != null) {
-            ListenControls(
-                nurseryName = state.nurseryName,
-                stream = state.stream,
+        if (onDemand && connected && state.stream is TransportState.Streaming) {
+            // Mentre si ascolta lo stato diventa la card dell'ascolto: il
+            // grafico e l'unico pulsante stanno insieme, e quello di avvio sparisce.
+            ListeningCard(
+                nurseryName = nurseryName,
+                state = state,
                 wantVideo = wantVideo,
-                onWantVideoChange = onWantVideoChange,
-                onStart = { viewModel.startListening(video = wantVideo, talkBack = wantTalkBack) },
-                onStop = onStop,
                 wantTalkBack = wantTalkBack,
-                onWantTalkBackChange = onWantTalkBackChange,
                 talking = talking,
                 onTalkingChange = onTalkingChange,
+                onStop = onStop,
             )
+        } else {
+            StatusCard(state = state, listening = continuous || state.stream is TransportState.Streaming)
+
+            if (onDemand) {
+                ListenAction(
+                    nurseryName = nurseryName,
+                    stream = state.stream,
+                    wantVideo = wantVideo,
+                    onStart = { viewModel.startListening(video = wantVideo, talkBack = wantTalkBack) },
+                    onStop = onStop,
+                    wantTalkBack = wantTalkBack,
+                    talking = talking,
+                    onTalkingChange = onTalkingChange,
+                )
+            }
         }
 
-        ContinuousCard(enabled = continuous, onEnabledChange = onContinuousChange)
+        ModesCard(
+            showStreamOptions = onDemand && state.stream is TransportState.Idle,
+            wantVideo = wantVideo,
+            onWantVideoChange = onWantVideoChange,
+            wantTalkBack = wantTalkBack,
+            onWantTalkBackChange = onWantTalkBackChange,
+            continuous = continuous,
+            onContinuousChange = onContinuousChange,
+        )
 
         // Solo per il Nursery Node collegato: le impostazioni le conosce lui, e
         // una richiesta verso un telefono spento andrebbe persa.
@@ -205,6 +245,76 @@ fun ListenTab(
 }
 
 /**
+ * Il nome della cameretta come titolo che apre l'elenco, quando ce n'è più di una.
+ *
+ * **Compare così solo con due o più Nursery Node accoppiati.** Con uno solo non
+ * c'è niente da scegliere e il titolo è testo: un menu con una voce sola è
+ * rumore. Esiste perché senza di questo la scelta si poteva fare soltanto dalla
+ * pagina web dell'Hub, e due client che si comportano in modo diverso davanti
+ * alla stessa situazione sono il modo più efficace di rendere incomprensibile
+ * un sistema.
+ */
+@Composable
+private fun NurseryTitle(
+    title: String,
+    nurseries: List<NurseryInfo>,
+    selectedId: String?,
+    onSelect: (String) -> Unit,
+) {
+    var open by rememberSaveable { mutableStateOf(false) }
+
+    Row(
+        // Alta almeno 48dp: il titolo è un bersaglio da prendere al buio.
+        modifier = Modifier.heightIn(min = 48.dp).clickable { open = true },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+        Icon(
+            imageVector = Icons.Default.ArrowDropDown,
+            contentDescription = "Scegli la cameretta",
+            modifier = Modifier.size(32.dp),
+        )
+
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                enabled = false,
+                text = {
+                    Text(
+                        "Gli avvisi e l'ascolto riguardano quella scelta. " +
+                            "Funzione sperimentale: provata finora con una cameretta sola.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                },
+                onClick = {},
+            )
+            nurseries.forEach { nursery ->
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(nursery.name, style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                if (nursery.online) "collegato" else "non collegato",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    },
+                    trailingIcon = if (nursery.id == selectedId) {
+                        { Icon(Icons.Default.CheckCircle, contentDescription = "Scelta") }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        open = false
+                        onSelect(nursery.id)
+                    },
+                )
+            }
+        }
+    }
+}
+
+/**
  * Lo stato della cameretta in una occhiata: l'unico blocco colorato della scheda.
  *
  * Il grafico del livello sta qui dentro e compare solo mentre si ascolta: è
@@ -214,15 +324,6 @@ fun ListenTab(
 private fun StatusCard(state: UiState.Session, listening: Boolean) {
     val nurseryName = state.nurseryName
     val connected = state.connection is ConnectionState.Connected
-
-    // L'ultimo rumore di questa cameretta, non di una qualsiasi: con più
-    // Nursery Node un rumore di un'altra stanza direbbe una cosa falsa.
-    val lastNoise = state.events
-        .filterIsInstance<HubMessage.Noise>()
-        .filter { nurseryName == null || it.nurseryName == nurseryName }
-        .maxByOrNull { it.startedAt }
-    val lastNoiseText = lastNoise?.let { "Ultimo rumore: ${formatMoment(it.startedAt)}." }
-        ?: "Nessun rumore ricevuto."
 
     when {
         nurseryName == null -> HeroCard(
@@ -241,7 +342,7 @@ private fun StatusCard(state: UiState.Session, listening: Boolean) {
 
         else -> HeroCard(
             title = "Tutto tranquillo",
-            status = "$nurseryName sorveglia. $lastNoiseText",
+            status = "$nurseryName sorveglia. ${lastNoiseText(state, nurseryName)}",
             tone = HeroTone.GOOD,
             icon = Icons.Default.Hearing,
         ) {
@@ -255,33 +356,117 @@ private fun StatusCard(state: UiState.Session, listening: Boolean) {
 }
 
 /**
- * L'ascolto in diretta.
+ * L'ultimo rumore di questa cameretta, non di una qualsiasi: con più Nursery
+ * Node un rumore di un'altra stanza direbbe una cosa falsa.
+ */
+private fun lastNoiseText(state: UiState.Session, nurseryName: String): String {
+    val lastNoise = state.events
+        .filterIsInstance<HubMessage.Noise>()
+        .filter { it.nurseryName == nurseryName }
+        .maxByOrNull { it.startedAt }
+    return lastNoise?.let { "Ultimo rumore: ${formatMoment(it.startedAt)}." }
+        ?: "Nessun rumore ricevuto."
+}
+
+/**
+ * La card dell'ascolto in corso: lo stato, il grafico del livello con la
+ * soglia, il video e, per ultimo, l'unico pulsante, Interrompi.
+ */
+@Composable
+private fun ListeningCard(
+    nurseryName: String,
+    state: UiState.Session,
+    wantVideo: Boolean,
+    wantTalkBack: Boolean,
+    talking: Boolean,
+    onTalkingChange: (Boolean) -> Unit,
+    onStop: () -> Unit,
+) {
+    HeroCard(
+        title = "In ascolto da $nurseryName",
+        status = lastNoiseText(state, nurseryName),
+        tone = HeroTone.GOOD,
+        icon = Icons.Default.Hearing,
+    ) {
+        ParentLevelChart(showLevel = true)
+        StreamingControls(
+            wantVideo = wantVideo,
+            wantTalkBack = wantTalkBack,
+            talking = talking,
+            onTalkingChange = onTalkingChange,
+            onStop = onStop,
+        )
+    }
+}
+
+/** Video, risposta e Interrompi di un ascolto in corso. */
+@Composable
+private fun ColumnScope.StreamingControls(
+    wantVideo: Boolean,
+    wantTalkBack: Boolean,
+    talking: Boolean,
+    onTalkingChange: (Boolean) -> Unit,
+    onStop: () -> Unit,
+) {
+    val hasVideo by RemoteVideo.available.collectAsStateWithLifecycle()
+    if (hasVideo) {
+        VideoView()
+    } else if (wantVideo) {
+        // Avevi chiesto il video e non è arrivato: il Nursery
+        // Node è in modalità solo audio o non ha fotocamera.
+        Text(
+            "Il Nursery Node trasmette solo audio.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+
+    if (wantTalkBack) {
+        FilledTonalButton(
+            onClick = { onTalkingChange(!talking) },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+            shape = PillShape,
+            colors = if (talking) {
+                ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                )
+            } else {
+                ButtonDefaults.filledTonalButtonColors()
+            },
+        ) {
+            Text(if (talking) "Stai parlando — tocca per chiudere" else "Parla")
+        }
+    }
+
+    StopButton("Interrompi", onStop)
+}
+
+/**
+ * L'azione principale quando non si sta ascoltando in diretta.
  *
  * Lo stream parte solo se lo si chiede: finché nessuno ascolta, il Nursery
  * Node non spende nulla per trasmettere e continua soltanto a sorvegliare.
+ * Una sola azione principale alla volta: avviare qui, fermare nella card
+ * dell'ascolto.
  */
 @Composable
-private fun ListenControls(
+private fun ListenAction(
     nurseryName: String,
     stream: TransportState,
     wantVideo: Boolean,
-    onWantVideoChange: (Boolean) -> Unit,
     onStart: () -> Unit,
     onStop: () -> Unit,
     wantTalkBack: Boolean,
-    onWantTalkBackChange: (Boolean) -> Unit,
     talking: Boolean,
     onTalkingChange: (Boolean) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(Space.Item)) {
         when (stream) {
             TransportState.Idle -> {
-                // Il pulsante prima delle opzioni: è quello che si usa ogni
-                // volta, le opzioni si cambiano di rado.
                 Button(
                     onClick = onStart,
                     modifier = Modifier.fillMaxWidth().height(64.dp),
-                    shape = MaterialTheme.shapes.extraLarge,
+                    shape = PillShape,
                 ) {
                     Icon(
                         imageVector = if (wantVideo) Icons.Default.Videocam else Icons.Default.Hearing,
@@ -292,24 +477,6 @@ private fun ListenControls(
                     Text(
                         if (wantVideo) "Guarda e ascolta $nurseryName" else "Ascolta $nurseryName",
                         style = MaterialTheme.typography.titleMedium,
-                    )
-                }
-
-                SettingsCard {
-                    SettingSwitch(
-                        title = "Anche il video",
-                        icon = Icons.Default.Videocam,
-                        description = "Accende la fotocamera. Al buio si vede poco e consuma batteria.",
-                        checked = wantVideo,
-                        onCheckedChange = onWantVideoChange,
-                    )
-                    SettingSwitch(
-                        title = "Poter rispondere",
-                        icon = Icons.Default.Mic,
-                        description = "Aggiunge il pulsante per parlare. " +
-                            "Va scelto ora, dopo serve riaprire l'ascolto.",
-                        checked = wantTalkBack,
-                        onCheckedChange = onWantTalkBackChange,
                     )
                 }
             }
@@ -327,51 +494,27 @@ private fun ListenControls(
                     )
                     Text("Connessione…", style = MaterialTheme.typography.titleMedium)
                 }
-                OutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth()) {
+                FilledTonalButton(onClick = onStop, modifier = Modifier.fillMaxWidth()) {
                     Text("Annulla")
                 }
             }
 
             is TransportState.Streaming -> {
+                // Senza Hub la card dell'ascolto non c'è, ma fermare deve restare possibile.
                 Text("In ascolto da $nurseryName", style = MaterialTheme.typography.titleMedium)
-
-                val hasVideo by RemoteVideo.available.collectAsStateWithLifecycle()
-                if (hasVideo) {
-                    VideoView()
-                } else if (wantVideo) {
-                    // Avevi chiesto il video e non è arrivato: il Nursery
-                    // Node è in modalità solo audio o non ha fotocamera.
-                    Text(
-                        "Il Nursery Node trasmette solo audio.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                if (wantTalkBack) {
-                    FilledTonalButton(
-                        onClick = { onTalkingChange(!talking) },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = if (talking) {
-                            ButtonDefaults.filledTonalButtonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary,
-                            )
-                        } else {
-                            ButtonDefaults.filledTonalButtonColors()
-                        },
-                    ) {
-                        Text(if (talking) "Stai parlando — tocca per chiudere" else "Parla")
-                    }
-                }
-
-                StopButton("Interrompi", onStop)
+                StreamingControls(
+                    wantVideo = wantVideo,
+                    wantTalkBack = wantTalkBack,
+                    talking = talking,
+                    onTalkingChange = onTalkingChange,
+                    onStop = onStop,
+                )
             }
 
             is TransportState.Failed -> {
                 Text("Connessione non riuscita", style = MaterialTheme.typography.titleMedium)
                 Text(stream.reason, style = MaterialTheme.typography.bodySmall)
-                Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = onStart, modifier = Modifier.fillMaxWidth(), shape = PillShape) {
                     Text("Riprova")
                 }
             }
@@ -380,74 +523,102 @@ private fun ListenControls(
 }
 
 /**
- * L'ascolto continuo: l'unico modo di sapere che il bambino sta bene senza
- * tenere l'app aperta.
+ * Le modalità di ascolto in una card sola, una riga con icona per ciascuna.
  *
- * Mentre è acceso l'ascolto a richiesta sparisce: la sessione è già aperta, e
- * due pulsanti che fanno la stessa cosa in modo diverso confondono e basta.
+ * Video e risposta si scelgono prima di avviare l'ascolto e sono nascoste
+ * quando non servono. L'ascolto continuo è l'unico modo di sapere che il
+ * bambino sta bene senza tenere l'app aperta; mentre è acceso l'ascolto a
+ * richiesta sparisce: la sessione è già aperta, e due pulsanti che fanno la
+ * stessa cosa in modo diverso confondono e basta.
  */
 @Composable
-private fun ContinuousCard(enabled: Boolean, onEnabledChange: (Boolean) -> Unit) {
+private fun ModesCard(
+    showStreamOptions: Boolean,
+    wantVideo: Boolean,
+    onWantVideoChange: (Boolean) -> Unit,
+    wantTalkBack: Boolean,
+    onWantTalkBackChange: (Boolean) -> Unit,
+    continuous: Boolean,
+    onContinuousChange: (Boolean) -> Unit,
+) {
     val health by ContinuousListening.health.collectAsStateWithLifecycle()
     val since by ContinuousListening.since.collectAsStateWithLifecycle()
 
-    val bad = enabled && (
+    val bad = continuous && (
         health == ContinuousListening.Health.LOST ||
             health == ContinuousListening.Health.NURSERY_GONE
         )
 
     SettingsCard {
+        if (showStreamOptions) {
+            SettingSwitch(
+                title = "Anche il video",
+                icon = Icons.Default.Videocam,
+                description = "Accende la fotocamera. Al buio si vede poco e consuma batteria.",
+                checked = wantVideo,
+                onCheckedChange = onWantVideoChange,
+            )
+            SettingSwitch(
+                title = "Poter rispondere",
+                icon = Icons.Default.Mic,
+                description = "Aggiunge il pulsante per parlare. " +
+                    "Va scelto ora, dopo serve riaprire l'ascolto.",
+                checked = wantTalkBack,
+                onCheckedChange = onWantTalkBackChange,
+            )
+        }
+
         SettingSwitch(
             title = "Ascolto continuo",
             icon = Icons.Default.AllInclusive,
             description = "Tieni l'audio sempre aperto, anche a schermo spento e con l'app chiusa. " +
                 "Tieni il telefono in carica.",
-            checked = enabled,
-            onCheckedChange = onEnabledChange,
+            checked = continuous,
+            onCheckedChange = onContinuousChange,
         )
 
-        // Lo stato dell'ascolto è la cosa che conta di questa card: sta sotto
+        // Lo stato dell'ascolto è la cosa che conta di questa riga: sta sotto
         // l'interruttore e cambia colore solo quando va male.
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.medium,
             color = if (bad) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Space.Item),
-        ) {
-            Icon(
-                imageVector = when {
-                    !enabled -> Icons.Default.HearingDisabled
-                    bad -> Icons.Default.WarningAmber
-                    else -> Icons.Default.Hearing
-                },
-                contentDescription = null,
-                tint = if (bad) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
-            Text(
-                if (!enabled) {
-                    "Spento: ricevi solo gli avvisi"
-                } else {
-                    when (health) {
-                        ContinuousListening.Health.STARTING -> "Connessione…"
-                        ContinuousListening.Health.LISTENING -> "Audio in arrivo dalla cameretta"
-                        ContinuousListening.Health.RECOVERING -> "Riconnessione…"
-                        ContinuousListening.Health.LOST -> "Audio interrotto. Controlla il Nursery Node."
-                        ContinuousListening.Health.PAUSED -> "In pausa, un'altra app sta usando l'audio"
-                        ContinuousListening.Health.NURSERY_GONE -> "Nursery Node scollegato"
-                    }
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (bad) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.Item),
+            ) {
+                Icon(
+                    imageVector = when {
+                        !continuous -> Icons.Default.HearingDisabled
+                        bad -> Icons.Default.WarningAmber
+                        else -> Icons.Default.Hearing
+                    },
+                    contentDescription = null,
+                    tint = if (bad) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+                Text(
+                    if (!continuous) {
+                        "Spento: ricevi solo gli avvisi"
+                    } else {
+                        when (health) {
+                            ContinuousListening.Health.STARTING -> "Connessione…"
+                            ContinuousListening.Health.LISTENING -> "Audio in arrivo dalla cameretta"
+                            ContinuousListening.Health.RECOVERING -> "Riconnessione…"
+                            ContinuousListening.Health.LOST -> "Audio interrotto. Controlla il Nursery Node."
+                            ContinuousListening.Health.PAUSED -> "In pausa, un'altra app sta usando l'audio"
+                            ContinuousListening.Health.NURSERY_GONE -> "Nursery Node scollegato"
+                        }
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (bad) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
 
-        if (enabled && since != 0L) {
+        if (continuous && since != 0L) {
             // Ricalcolato ogni minuto: un tempo fermo a "0 min" per tutta la
             // notte direbbe l'opposto di quello che deve dire.
             val now by produceState(System.currentTimeMillis(), since) {

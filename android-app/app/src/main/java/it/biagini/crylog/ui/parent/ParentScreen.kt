@@ -47,6 +47,7 @@ import it.biagini.crylog.ui.canBeInstalled
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import it.biagini.crylog.core.ConnectionState
@@ -149,7 +150,7 @@ fun ParentScreen(
                 severe = true,
                 modifier = Modifier.padding(horizontal = Space.Screen).padding(top = Space.Item),
             ) {
-                OutlinedButton(onClick = viewModel::silenceAlert) { Text("Silenzia") }
+                FilledTonalButton(onClick = viewModel::silenceAlert) { Text("Silenzia") }
             }
         }
 

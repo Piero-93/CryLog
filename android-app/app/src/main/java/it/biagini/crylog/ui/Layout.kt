@@ -83,6 +83,9 @@ object Space {
     val Section = 24.dp
     val Item = 12.dp
     val Tight = 6.dp
+
+    /** Fra due righe di una card di impostazioni: abbastanza per non toccarsi, poco per restare un gruppo. */
+    val Row = 16.dp
     val Screen = 20.dp
 }
 
@@ -377,7 +380,7 @@ fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
     ) {
         Column(
             Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(Space.Section),
+            verticalArrangement = Arrangement.spacedBy(Space.Row),
             content = content,
         )
     }
@@ -472,7 +475,7 @@ fun StopButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier)
     OutlinedButton(
         onClick = onClick,
         modifier = modifier.fillMaxWidth().heightIn(min = 56.dp),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = PillShape,
         colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalContentColor.current),
         border = BorderStroke(1.dp, LocalContentColor.current.copy(alpha = 0.5f)),
     ) {

@@ -190,7 +190,7 @@ private fun ConnectForm(
             .padding(Space.Screen),
         verticalArrangement = Arrangement.spacedBy(Space.Section),
     ) {
-        AppHeader(title = "CryLog", subtitle = "", connection = null)
+        AppHeader(title = "CryLog", subtitle = "", connection = null, logo = true)
 
         Column(verticalArrangement = Arrangement.spacedBy(Space.Tight)) {
             Text("Collega all'Hub", style = MaterialTheme.typography.headlineSmall)
@@ -302,7 +302,7 @@ private fun RoleForm(
             .padding(Space.Screen),
         verticalArrangement = Arrangement.spacedBy(Space.Section),
     ) {
-        AppHeader(title = "CryLog", subtitle = "", connection = null)
+        AppHeader(title = "CryLog", subtitle = "", connection = null, logo = true)
 
         Column(verticalArrangement = Arrangement.spacedBy(Space.Tight)) {
             Text(title, style = MaterialTheme.typography.headlineSmall)
