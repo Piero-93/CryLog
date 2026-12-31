@@ -361,9 +361,16 @@ running Android 10.
 
 After that first install, the app updates itself. The Hub image carries the APK of its own release, and
 when you open the app it asks the Hub whether that APK is newer than the installed one. If it is, a
-card offers **Download and install**: the phone fetches the file from the Hub only, checks its size and
+card in **Settings** (the bar's last tab, with a dot on it while an update waits) offers **Download and
+install**: the phone fetches the file from the Hub only, checks its size and
 hash, and hands it to Android, which asks you to confirm. So the order is: update the Hub, then the
 phones. The first time, Android asks for the *Install unknown apps* permission for CryLog.
+
+The app is organised in tabs along the bottom. The Parent Node has **Listen** (the nursery, its state and
+the listening controls), **Notifications** (snooze and how to be alerted), **Events** and **Settings**.
+The Nursery Node has **Monitoring** and **Settings**; switching tab never touches the monitoring, which
+lives in the foreground service. Settings is the same screen on both: what to fix so alerts are not lost,
+the installed version and the update, **Change role** and **Unpair**.
 
 To build it yourself: open `android-app/` in Android Studio, or
 
