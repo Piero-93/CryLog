@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
      * Toccare la notifica la fa sparire senza passare dall'intento di
      * cancellazione — `setAutoCancel` rimuove e apre, e basta — quindi l'avviso
      * continuava a vibrare con la notifica ormai sparita e nessun comando
-     * rimasto. Se sei qui a guardare lo schermo, l'avviso ha gia' funzionato.
+     * rimasto. Se sei qui a guardare lo schermo, l'avviso ha già funzionato.
      */
     override fun onResume() {
         super.onResume()

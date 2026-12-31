@@ -128,18 +128,18 @@ class WebRtcTransport(
     /**
      * Il sink attaccato a [remoteAudio], tenuto per poterlo staccare.
      *
-     * Senza questo riferimento `removeSink` non e' chiamabile, e il sink di una
+     * Senza questo riferimento `removeSink` non è chiamabile, e il sink di una
      * sessione chiusa continua a consegnare blocchi di silenzio dentro
      * [StreamLevel] insieme a quello vivo: il grafico si svuota e, molto
      * peggio, `lastFrameAtMs` resta fresco, quindi il watchdog crede che
-     * l'audio scorra quando non scorre piu'.
+     * l'audio scorra quando non scorre più.
      */
     @Volatile private var remoteAudioSink: AudioTrackSink? = null
 
     /**
      * I canali del livello, uno per ascoltatore.
      *
-     * Fuori da [listeners] perche' li legge il thread della cattura audio,
+     * Fuori da [listeners] perché li legge il thread della cattura audio,
      * mentre le sessioni si aprono e chiudono dalle coroutine.
      */
     private val levelChannels = ConcurrentHashMap<String, DataChannel>()
@@ -269,7 +269,7 @@ class WebRtcTransport(
         val video = if (listener.wantsVideo) openCamera(factory) else null
         video?.let { pc.addTrack(it, listOf(STREAM_ID)) }
 
-        // Prima dell'offerta, cosi' entra nella negoziazione. Senza ritrasmissioni
+        // Prima dell'offerta, così entra nella negoziazione. Senza ritrasmissioni
         // e senza ordine: un livello vecchio di un secondo non serve a nessuno,
         // e aspettarlo farebbe solo ritardare quelli nuovi.
         pc.createDataChannel(
@@ -527,7 +527,7 @@ class WebRtcTransport(
         for (channel in levelChannels.values) {
             if (channel.state() != DataChannel.State.OPEN) continue
             // Un canale chiuso dalle coroutine mentre questo ciclo lo stava
-            // usando: il livello successivo andra' agli altri, e questo e' tutto.
+            // usando: il livello successivo andrà agli altri, e questo è tutto.
             runCatching {
                 channel.send(DataChannel.Buffer(ByteBuffer.wrap(text.toByteArray()), false))
             }
@@ -559,7 +559,7 @@ class WebRtcTransport(
         })
     }
 
-    /** Stacca il sink dalla traccia remota, se ce n'e' uno attaccato. */
+    /** Stacca il sink dalla traccia remota, se ce n'è uno attaccato. */
     private fun detachRemoteAudioSink() {
         val sink = remoteAudioSink ?: return
         remoteAudio?.removeSink(sink)
@@ -700,7 +700,7 @@ class WebRtcTransport(
             }
 
             // Una traccia nuova senza che la vecchia sia passata da stop():
-            // succede quando il watchdog riapre la sessione, ed e' il modo in
+            // succede quando il watchdog riapre la sessione, ed è il modo in
             // cui i sink si accumulavano.
             detachRemoteAudioSink()
             track.addSink(sink)

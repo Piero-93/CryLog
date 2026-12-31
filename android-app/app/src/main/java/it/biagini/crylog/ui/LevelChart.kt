@@ -64,7 +64,7 @@ fun LevelChart(
     thresholdDb: Double? = null,
     modifier: Modifier = Modifier,
 ) {
-    // Dentro l'eroe il grafico non puo' avere un fondo suo: userebbe un grigio
+    // Dentro l'eroe il grafico non può avere un fondo suo: userebbe un grigio
     // che con il contenitore verde o rosso non c'entra niente. Si appoggia al
     // colore del contenuto, con l'alpha a fare il lavoro.
     val barColor = LocalContentColor.current

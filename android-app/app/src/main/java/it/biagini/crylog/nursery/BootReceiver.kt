@@ -46,9 +46,9 @@ import it.biagini.crylog.hub.DeviceStore
  * restrizione ragionevole — un'app che riaccende il microfono da sola, in
  * silenzio, è proprio ciò che la piattaforma vuole impedire. Resta la notifica.
  *
- * **Dopo un aggiornamento dell'app** vale la stessa regola, e la ragione e' la
- * stessa: il vincolo non riguarda BOOT_COMPLETED ma RECORD_AUDIO, che e' un
- * permesso concesso solo mentre l'app e' in uso. Da un processo in background
+ * **Dopo un aggiornamento dell'app** vale la stessa regola, e la ragione è la
+ * stessa: il vincolo non riguarda BOOT_COMPLETED ma RECORD_AUDIO, che è un
+ * permesso concesso solo mentre l'app è in uso. Da un processo in background
  * il servizio non parte, qualunque broadcast lo abbia svegliato. Provarci non
  * lascia nemmeno un errore da gestire: startForegroundService riesce e mette
  * l'avvio in coda, poi il servizio muore con una SecurityException e Android
@@ -56,7 +56,7 @@ import it.biagini.crylog.hub.DeviceStore
  *
  * Sostituire il pacchetto termina comunque il processo, quindi senza questo
  * avviso il telefono in cameretta resterebbe spento in silenzio: durante i test
- * e' successo per otto minuti senza che niente lo dicesse.
+ * è successo per otto minuti senza che niente lo dicesse.
  */
 class BootReceiver : BroadcastReceiver() {
 

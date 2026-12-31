@@ -25,7 +25,7 @@ export const WIRING = `  // Scegliendo un altro Nursery il pulsante deve rivalut
     showDetection()
 
     // Cambiare stanza mentre si ascolta chiude la sessione e ne apre una
-    // sull'altra, come fa l'app. Non e' il cambio silenzioso che si e'
+    // sull'altra, come fa l'app. Non è il cambio silenzioso che si è
     // lavorato per togliere: qui l'ha chiesto chi guarda, e costringerlo a
     // Interrompi -> scegli -> Ascolta sarebbe tre gesti per dire una cosa.
     if (listening) {

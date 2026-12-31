@@ -89,7 +89,7 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
       db.close()
       process.exit(0)
     })
-    // Se un socket resta appeso non trasciniamo giu' il container con noi.
+    // Se un socket resta appeso non trasciniamo giù il container con noi.
     setTimeout(() => process.exit(0), 5000).unref()
   })
 }

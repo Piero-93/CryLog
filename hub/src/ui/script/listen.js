@@ -21,8 +21,8 @@ export const LISTEN = `  // --- Ascolto dal vivo -------------------------------
   // Il browser diventa un Parent Node a tutti gli effetti: si accoppia una
   // volta, apre il WebSocket con il proprio token e parla lo stesso signaling
   // dell'app. L'Hub non guarda dentro il payload, quindi non ha dovuto
-  // imparare niente di nuovo, e il Nursery Node non e' stato toccato: risponde
-  // gia' a chiunque abbia ruolo parent.
+  // imparare niente di nuovo, e il Nursery Node non è stato toccato: risponde
+  // già a chiunque abbia ruolo parent.
   const DEVICE = 'crylog-device-token'
   const NURSERY = 'crylog-nursery-id'
   let ws = null
@@ -30,7 +30,7 @@ export const LISTEN = `  // --- Ascolto dal vivo -------------------------------
   let nurseryId = null
   let listening = false
   // Se l'Hub chiude prima ancora di salutare, il token di questo browser non
-  // vale piu': succede se il dispositivo viene rimosso dalla lista qui accanto.
+  // vale più: succede se il dispositivo viene rimosso dalla lista qui accanto.
   let greeted = false
   // Le impostazioni annunciate da ciascun Nursery Node collegato.
   const detections = new Map()
@@ -90,9 +90,9 @@ export const LISTEN = `  // --- Ascolto dal vivo -------------------------------
 
     if (listening) return
 
-    // Un pulsante che si puo' premere e poi risponde "non e collegato" fa fare
-    // un giro a vuoto per dire una cosa che si sapeva gia'. Meglio spento, con
-    // scritto perche'. Conta il Nursery scelto, non che ce ne sia uno acceso
+    // Un pulsante che si può premere e poi risponde "non e collegato" fa fare
+    // un giro a vuoto per dire una cosa che si sapeva già. Meglio spento, con
+    // scritto perché. Conta il Nursery scelto, non che ce ne sia uno acceso
     // qualsiasi: si ascolta quello, non un altro.
     const target = nurseries.find((d) => d.id === select.value)
     const ready = Boolean(target && target.online)
@@ -107,7 +107,7 @@ export const LISTEN = `  // --- Ascolto dal vivo -------------------------------
 
   // Due profili browser sono due dispositivi nel registro dell'Hub: senza un
   // nome scelto da chi accoppia, la lista diventa illeggibile in fretta.
-  // Il campo si vede solo finche' questo browser non e' accoppiato.
+  // Il campo si vede solo finché questo browser non è accoppiato.
   const browserName = () => {
     const typed = $('browsername').value.trim()
     if (typed) return typed.slice(0, 64)
@@ -117,7 +117,7 @@ export const LISTEN = `  // --- Ascolto dal vivo -------------------------------
   const showPairBox = () => { $('pairbox').hidden = Boolean(localStorage.getItem(DEVICE)) }
 
   // Il browser si accoppia da solo: genera un codice con l'admin token che la
-  // pagina gia' ha, e lo riscatta per se'. Una volta sola, poi il token resta.
+  // pagina già ha, e lo riscatta per se'. Una volta sola, poi il token resta.
   const ensureDevice = async () => {
     const existing = localStorage.getItem(DEVICE)
     if (existing) return existing
@@ -145,8 +145,8 @@ export const LISTEN = `  // --- Ascolto dal vivo -------------------------------
     return token
   }
 
-  // Perche' il WebSocket si e' chiuso. "Caduto" non aiuta nessuno: il codice
-  // di chiusura distingue un token rifiutato da una rete che se n'e' andata.
+  // Perché il WebSocket si è chiuso. "Caduto" non aiuta nessuno: il codice
+  // di chiusura distingue un token rifiutato da una rete che se n'è andata.
   const closeReason = (event) => {
     if (event.code === 1000) return 'sessione chiusa'
     if (event.code === 1001) return 'Hub in riavvio'

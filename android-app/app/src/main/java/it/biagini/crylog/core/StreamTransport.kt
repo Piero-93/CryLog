@@ -60,9 +60,9 @@ interface StreamTransport {
     suspend fun stop()
 
     /**
-     * Chiude la sessione dichiarando perche', invece che in silenzio.
+     * Chiude la sessione dichiarando perché, invece che in silenzio.
      *
-     * Esiste per gli esiti che il trasporto non puo' conoscere da solo: l'Hub
+     * Esiste per gli esiti che il trasporto non può conoscere da solo: l'Hub
      * che risponde "destinatario non raggiungibile" arriva al livello sopra, e
      * senza questo l'unico modo di reagire era fermarsi, lasciando l'utente
      * davanti a un pulsante che sembrava non aver fatto niente.
@@ -81,7 +81,7 @@ interface StreamTransport {
      * Manda agli ascoltatori il livello che vede il rilevatore, con la soglia.
      *
      * Solo dal Nursery Node, e senza sospendere: si chiama dal thread della
-     * cattura audio, che non puo' aspettare nessuno.
+     * cattura audio, che non può aspettare nessuno.
      */
     fun publishLevel(levelDb: Double, thresholdDb: Double)
 }

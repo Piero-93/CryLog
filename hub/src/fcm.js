@@ -26,7 +26,7 @@ const base64url = (input) => Buffer.from(input).toString('base64url')
 /**
  * JWT firmato con la chiave della service account, da scambiare con un access
  * token. Quaranta righe invece di google-auth-library: l'unica cosa che
- * servirebbe di quella libreria e' esattamente questa.
+ * servirebbe di quella libreria è esattamente questa.
  */
 export function buildJwt(credentials, nowSeconds) {
   const header = base64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))
@@ -48,15 +48,15 @@ export function buildJwt(credentials, nowSeconds) {
 /**
  * Il payload porta solo l'identificativo dell'evento.
  *
- * Nessun contenuto, nessuna misura, nessun nome: la notifica e' un campanello,
- * non un messaggio. Google trasporta il fatto che qualcosa e' successo, non
+ * Nessun contenuto, nessuna misura, nessun nome: la notifica è un campanello,
+ * non un messaggio. Google trasporta il fatto che qualcosa è successo, non
  * cosa. I dettagli il Parent Node se li chiede all'Hub, che sta in casa.
  */
 export function buildMessage(deviceToken, data) {
   return {
     message: {
       token: deviceToken,
-      // Data-only: la notifica la costruisce l'app, cosi' resta uguale a
+      // Data-only: la notifica la costruisce l'app, così resta uguale a
       // quella che arriva dal WebSocket.
       data,
       android: {
@@ -70,7 +70,7 @@ export function buildMessage(deviceToken, data) {
 export const noisePayload = (eventId) => ({ type: 'noise', eventId })
 
 /**
- * Un Nursery Node che sparisce e' piu' grave di un rumore: significa che da
+ * Un Nursery Node che sparisce è più grave di un rumore: significa che da
  * quel momento nessuno sta sorvegliando. Deve raggiungere il genitore anche
  * con l'app chiusa, altrimenti se ne accorgerebbe la mattina dopo.
  */
@@ -118,7 +118,7 @@ async function errorStatuses(res) {
 }
 
 /**
- * Se le credenziali mancano il mittente resta inerte: FCM e' opzionale, e un
+ * Se le credenziali mancano il mittente resta inerte: FCM è opzionale, e un
  * Hub senza Firebase deve funzionare comunque, solo senza notifiche in
  * background.
  */

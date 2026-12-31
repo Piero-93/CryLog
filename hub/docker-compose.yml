@@ -2,9 +2,9 @@
 #
 # Il sidecar Tailscale espone l'Hub solo sulla tailnet: https://crylog.<tailnet>.ts.net
 #
-# I percorsi dei volumi sono relativi a questa cartella, cosi' `docker compose up`
+# I percorsi dei volumi sono relativi a questa cartella, così `docker compose up`
 # funziona su un clone appena fatto. Su un server vero: spostarli su un disco di
-# cui si fa il backup, perche' registro dispositivi, token di pairing e log
+# cui si fa il backup, perché registro dispositivi, token di pairing e log
 # eventi non sono riproducibili.
 #
 # Serve un `tailscale.env` accanto a questo file, con dentro TS_AUTHKEY.
@@ -42,7 +42,7 @@ services:
     # stack: era quella copia a far divergere le due cartelle a ogni modifica.
     # Il tag lo pubblica la workflow di release; `latest` segue l'ultimo.
     #
-    # Finche' il repository e' privato lo e' anche il pacchetto, quindi
+    # Finché il repository è privato lo è anche il pacchetto, quindi
     # l'host deve essersi autenticato una volta:
     #   echo "$GITHUB_TOKEN" | docker login ghcr.io -u <utente> --password-stdin
     #

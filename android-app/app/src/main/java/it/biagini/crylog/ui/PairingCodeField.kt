@@ -102,11 +102,11 @@ fun PairingCodeField(
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
         decorationBox = {
             // Le caselle si dividono la larghezza disponibile invece di averne
-            // una fissa: a 48dp l'una, otto piu' i distanziatori uscivano dal
+            // una fissa: a 48dp l'una, otto più i distanziatori uscivano dal
             // bordo di qualunque telefono. I due gruppi da quattro si leggono
-            // dallo spazio piu' largo al centro, senza spendere un trattino.
+            // dallo spazio più largo al centro, senza spendere un trattino.
             // start e non end: toccando una cifra la si seleziona da index a
-            // index+1, quindi `end` e' gia' la casella dopo ed era quella che si
+            // index+1, quindi `end` è già la casella dopo ed era quella che si
             // accendeva. Con il cursore semplice start ed end coincidono, quindi
             // durante la digitazione normale non cambia nulla.
             val caret = field.selection.start.coerceAtMost(PairingCode.LENGTH - 1)
@@ -150,8 +150,8 @@ private fun CodeCell(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // La cornice c'e' sempre, anche sulle caselle vuote: sono il posto dove
-    // andra' qualcosa, e senza bordo non si capisce quanti caratteri servono.
+    // La cornice c'è sempre, anche sulle caselle vuote: sono il posto dove
+    // andrà qualcosa, e senza bordo non si capisce quanti caratteri servono.
     val borderColor = when {
         highlighted -> MaterialTheme.colorScheme.primary
         char != null -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -163,7 +163,7 @@ private fun CodeCell(
             // La larghezza la decide la riga: quattro caselle si dividono lo
             // spazio disponibile, e restano comode da toccare su ogni schermo.
             .height(56.dp)
-            // Senza indicazione visiva del tocco: la casella ha gia' il suo
+            // Senza indicazione visiva del tocco: la casella ha già il suo
             // bordo che si accende, e un'onda sopra sarebbe rumore.
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },

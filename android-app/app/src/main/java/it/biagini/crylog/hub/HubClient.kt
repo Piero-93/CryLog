@@ -86,7 +86,7 @@ class HubClient(private val scope: CoroutineScope) {
     /**
      * Connessione, riconnessione e chiusura arrivano da thread diversi: la UI,
      * il job di riconnessione e i thread di OkHttp. Senza un lock solo, un
-     * disconnect() a meta' di un tentativo lasciava vivo un socket orfano.
+     * disconnect() a metà di un tentativo lasciava vivo un socket orfano.
      */
     private val lock = Any()
 
@@ -105,7 +105,7 @@ class HubClient(private val scope: CoroutineScope) {
      * Chiede all'Hub se il codice va bene, senza consumarlo.
      *
      * Serve a far scoprire un codice sbagliato dove il codice si scrive: senza,
-     * l'errore arrivava due schermate piu' avanti, su una pagina che il campo
+     * l'errore arrivava due schermate più avanti, su una pagina che il campo
      * da correggere non ce l'ha.
      */
     suspend fun verifyCode(hubUrl: String, code: String): Result<Unit> =
@@ -133,7 +133,7 @@ class HubClient(private val scope: CoroutineScope) {
     /**
      * Cambia il ruolo di un dispositivo gia accoppiato.
      *
-     * Il token che si ha in mano e' gia' la prova di essere quel dispositivo:
+     * Il token che si ha in mano è già la prova di essere quel dispositivo:
      * obbligare a ricominciare da un codice nuovo aggiungeva passaggi, non
      * sicurezza. L'Hub chiude le connessioni aperte, che portano ancora il
      * ruolo vecchio, e il client si riconnette da solo.
@@ -196,7 +196,7 @@ class HubClient(private val scope: CoroutineScope) {
      * I Nursery Node accoppiati, per poter scegliere quale ascoltare.
      *
      * `/devices` accetta anche un token di dispositivo, non solo quello di
-     * amministrazione: un Parent Node puo' chiedere la lista con il proprio,
+     * amministrazione: un Parent Node può chiedere la lista con il proprio,
      * senza endpoint nuovi e senza conoscere segreti che non gli servono.
      */
     suspend fun nurseries(hubUrl: String, token: String): Result<List<NurseryInfo>> =
@@ -331,9 +331,9 @@ class HubClient(private val scope: CoroutineScope) {
         closedByUs = false
         _state.value = ConnectionState.Connecting
 
-        // Chi arriva qui crede che il socket precedente sia morto, ma non e'
+        // Chi arriva qui crede che il socket precedente sia morto, ma non è
         // detto: lasciarlo aperto voleva dire due connessioni dello stesso
-        // dispositivo, e per l'Hub la caduta di una non era piu' una caduta.
+        // dispositivo, e per l'Hub la caduta di una non era più una caduta.
         socket?.cancel()
 
         val url = hubUrl.trimEnd('/')
@@ -370,7 +370,7 @@ class HubClient(private val scope: CoroutineScope) {
             // OkHttp non risponde da solo alla chiusura chiesta dall'Hub, e
             // senza risposta onClosed non arriva: la riconnessione aspettava
             // che fallisse il ping successivo, fino a un minuto dopo. 1000 e
-            // non il codice ricevuto: 1005, "nessun codice", e' riservato e
+            // non il codice ricevuto: 1005, "nessun codice", è riservato e
             // OkHttp rifiuterebbe di rimandarlo.
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
                 webSocket.close(1000, null)
@@ -408,9 +408,9 @@ class HubClient(private val scope: CoroutineScope) {
         reconnectJob = scope.launch {
             delay(backoff)
             synchronized(lock) {
-                // Cancellare il job non basta: se l'attesa e' gia' finita, il
+                // Cancellare il job non basta: se l'attesa è già finita, il
                 // tentativo partirebbe lo stesso dopo un disconnect(), con un
-                // socket che poi nessuno chiude piu'.
+                // socket che poi nessuno chiude più.
                 if (closedByUs || session != sessionId) return@launch
                 openSocketLocked(hubUrl, token)
             }

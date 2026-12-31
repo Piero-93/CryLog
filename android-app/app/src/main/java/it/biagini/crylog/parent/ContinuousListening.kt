@@ -58,11 +58,11 @@ object ContinuousListening {
         LOST,
 
         /**
-         * Il Nursery Node non e' piu' collegato all'Hub.
+         * Il Nursery Node non è più collegato all'Hub.
          *
-         * Diverso da [LOST]: li' la sessione non trasporta, qui non c'e'
+         * Diverso da [LOST]: lì la sessione non trasporta, qui non c'e'
          * proprio nessuno dall'altra parte. Confonderli manda il genitore a
-         * controllare la rete quando il problema e' il telefono in cameretta.
+         * controllare la rete quando il problema è il telefono in cameretta.
          */
         NURSERY_GONE,
 
@@ -114,8 +114,8 @@ object ContinuousListening {
     }
 
     /**
-     * Quello che la UI vuole mandare all'Hub mentre la connessione e' del
-     * servizio. La consegna vera la fa il servizio, se il socket e' aperto.
+     * Quello che la UI vuole mandare all'Hub mentre la connessione è del
+     * servizio. La consegna vera la fa il servizio, se il socket è aperto.
      */
     private val _outbox = MutableSharedFlow<String>(extraBufferCapacity = 8)
     internal val outbox: SharedFlow<String> = _outbox.asSharedFlow()

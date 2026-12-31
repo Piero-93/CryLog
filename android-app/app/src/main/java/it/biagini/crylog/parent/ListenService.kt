@@ -93,7 +93,7 @@ class ListenService : Service() {
     private var alarm: MediaPlayer? = null
 
     /**
-     * L'allarme e' stato zittito a mano.
+     * L'allarme è stato zittito a mano.
      *
      * Si riarma da solo quando l'audio torna: silenziare deve costare un tocco,
      * non la sorveglianza di tutta la notte.
@@ -171,9 +171,9 @@ class ListenService : Service() {
 
         scope.launch {
             client.messages.collect { message ->
-                // Con l'ascolto continuo acceso la connessione e' qui: senza
+                // Con l'ascolto continuo acceso la connessione è qui: senza
                 // questo il token di un'app appena installata non arriverebbe
-                // finche' qualcuno non spegne l'ascolto, cioe' proprio quando
+                // finché qualcuno non spegne l'ascolto, cioè proprio quando
                 // le push servono di meno.
                 if (message is HubMessage.Welcome) PushToken.deliver(store, client)
                 ContinuousListening.publish(message)
@@ -325,9 +325,9 @@ class ListenService : Service() {
             // che non e mai partita: quella la sta guardando chi l'ha accesa.
             if (silentFor >= ALARM_AFTER_MS && everFlowed) startAlarm()
 
-            // Aprire una sessione richiede qualche secondo: piu' del primo
+            // Aprire una sessione richiede qualche secondo: più del primo
             // intervallo di backoff. Senza questa guardia il watchdog buttava
-            // giu' sessioni a un soffio dal riuscire e ricominciava da capo, per
+            // giù sessioni a un soffio dal riuscire e ricominciava da capo, per
             // sempre. Si aspetta che WebRTC dichiari lui il fallimento.
             val negotiating = transport?.state?.value is TransportState.Connecting &&
                 now - attemptStartedAt < ESTABLISH_TIMEOUT_MS
@@ -444,7 +444,7 @@ class ListenService : Service() {
                 ContinuousListening.setHealth(ContinuousListening.Health.NURSERY_GONE)
                 // Nessuno sta più sorvegliando: è la cosa più importante che
                 // questo sistema possa dire, e va detta suonando. Salvo quando
-                // l'ha fermato qualcuno, che non e' un guasto da svegliare.
+                // l'ha fermato qualcuno, che non è un guasto da svegliare.
                 if (!stopped) startAlarm()
                 updateNotification()
                 notifier.clearWatching()
@@ -738,7 +738,7 @@ class ListenService : Service() {
          * Quanto si lascia a una sessione per formarsi prima di rinunciarci.
          *
          * WebRTC dichiara da solo il fallimento in una quindicina di secondi:
-         * questa soglia gli sta appena oltre, cosi' e' lui a decidere e non un
+         * questa soglia gli sta appena oltre, così è lui a decidere e non un
          * timer che non sa nulla di ICE.
          */
         private const val ESTABLISH_TIMEOUT_MS = 20_000L

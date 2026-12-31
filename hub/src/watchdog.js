@@ -15,7 +15,7 @@
  * this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-// Un Nursery Node silenzioso e' indistinguibile da una stanza tranquilla: e' il
+// Un Nursery Node silenzioso è indistinguibile da una stanza tranquilla: è il
 // failure mode che questo modulo esiste per rendere impossibile.
 export function findStaleConnections(connections, now, offlineAfterMs) {
   return connections.filter(

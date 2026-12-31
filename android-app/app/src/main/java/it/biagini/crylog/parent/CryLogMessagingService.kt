@@ -66,8 +66,8 @@ class CryLogMessagingService : FirebaseMessagingService() {
                 }
 
                 // La preferenza vale anche qui: ad app chiusa l'avviso faceva
-                // un impulso solo, perche' questo percorso non la leggeva
-                // proprio — ed e' il caso in cui insistere serve di piu'.
+                // un impulso solo, perché questo percorso non la leggeva
+                // proprio — ed è il caso in cui insistere serve di più.
                 AlertNotifier(this).notifyNoise(eventId, untilDismissed = store.insistOnAlert)
                 Alerter(applicationContext, alertScope).alert(
                     vibrate = store.vibrateOnAlert,
@@ -112,7 +112,7 @@ class CryLogMessagingService : FirebaseMessagingService() {
 
     /**
      * Il token cambia da solo: reinstallazione, ripristino da backup, pulizia
-     * dei dati. Va salvato subito: se c'e' una connessione aperta parte
+     * dei dati. Va salvato subito: se c'è una connessione aperta parte
      * adesso, altrimenti alla prossima.
      */
     override fun onNewToken(token: String) {
@@ -124,13 +124,13 @@ class CryLogMessagingService : FirebaseMessagingService() {
         const val TAG = "CryLogPush"
 
         /**
-         * Lo scope dell'avviso non puo' essere quello del servizio.
+         * Lo scope dell'avviso non può essere quello del servizio.
          *
          * Un `FirebaseMessagingService` vive il tempo di consegnare il
          * messaggio: legare il ciclo dell'avviso al suo scope significava
          * cancellarlo pochi istanti dopo averlo avviato, e infatti ad app
          * chiusa si vedeva un lampo solo. Questo vive quanto il processo — che
-         * e' comunque il limite oltre il quale il sistema puo' fermarci.
+         * è comunque il limite oltre il quale il sistema può fermarci.
          */
         val alertScope = CoroutineScope(SupervisorJob())
     }

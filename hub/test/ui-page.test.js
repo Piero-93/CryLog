@@ -28,13 +28,13 @@ const scriptOf = (page) => {
 }
 
 /**
- * La pagina e' un template literal, quindi il suo JavaScript non e' codice per
- * chi lo legge: e' una stringa. `node --check` sul modulo non ci entra, e
+ * La pagina è un template literal, quindi il suo JavaScript non è codice per
+ * chi lo legge: è una stringa. `node --check` sul modulo non ci entra, e
  * nemmeno gli altri test, che parlano con l'Hub e non con il browser.
  *
- * Il risultato e' che un errore di sintassi la' dentro passa la CI intera e
+ * Il risultato è che un errore di sintassi là dentro passa la CI intera e
  * arriva in produzione, dove lo script semplicemente non parte: niente lista
- * dispositivi, niente codici, niente ascolto. E' gia' successo, con un
+ * dispositivi, niente codici, niente ascolto. È già successo, con un
  * apostrofo perso fra i due livelli di escape del template literal.
  */
 test('il codice della pagina e sintatticamente valido', () => {

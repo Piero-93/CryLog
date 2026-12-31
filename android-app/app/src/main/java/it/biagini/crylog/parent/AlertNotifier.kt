@@ -131,12 +131,12 @@ class AlertNotifier(private val context: Context) {
     }
 
     /**
-     * Il Nursery Node e' stato fermato a mano.
+     * Il Nursery Node è stato fermato a mano.
      *
-     * Va detto lo stesso, perche' da ora nessuno sorveglia, ma senza il tono
+     * Va detto lo stesso, perché da ora nessuno sorveglia, ma senza il tono
      * di un guasto: chi l'ha fermato lo sa, e un allarme ogni volta che si
      * spegne il monitoraggio insegnerebbe a ignorare gli allarmi veri. Usa
-     * l'id dell'allarme, cosi' sparisce anche lei quando il Nursery torna.
+     * l'id dell'allarme, così sparisce anche lei quando il Nursery torna.
      */
     fun notifyNurseryStopped() {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -230,7 +230,7 @@ class AlertNotifier(private val context: Context) {
             NotificationChannel(
                 CALM_CHANNEL_ID,
                 context.getString(R.string.channel_nursery_stopped),
-                // Si sente, ma non vibra e non buca il Non disturbare: e'
+                // Si sente, ma non vibra e non buca il Non disturbare: è
                 // un'informazione, non un'emergenza.
                 NotificationManager.IMPORTANCE_DEFAULT,
             ).apply {

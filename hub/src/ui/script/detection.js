@@ -19,7 +19,7 @@
 export const DETECTION = `  // --- Il rilevamento del Nursery Node ------------------------------------
   //
   // Stesse tre regolazioni dell'app, con la stessa traduzione della soglia in
-  // sensibilita' e gli stessi preset: lo stesso valore deve leggersi allo
+  // sensibilità e gli stessi preset: lo stesso valore deve leggersi allo
   // stesso modo dal telefono in cameretta e da qui.
   const MOST_SENSITIVE_DB = -60
   const LEAST_SENSITIVE_DB = -5
@@ -66,7 +66,7 @@ export const DETECTION = `  // --- Il rilevamento del Nursery Node -------------
   }
 
   // I controlli mostrano quello che il Nursery Node ha annunciato, non quello
-  // che si e' chiesto: se la richiesta non e' passata, non fingono che sia.
+  // che si è chiesto: se la richiesta non è passata, non fingono che sia.
   function showDetection(changedBy) {
     const current = detections.get($('nursery').value)
     $('detectionBlock').hidden = !current

@@ -75,8 +75,8 @@ import androidx.compose.material3.OutlinedButton
 /**
  * La scala delle distanze.
  *
- * Tre valori e non di piu': fra sezioni, dentro una sezione, fra due righe che
- * si appartengono. Quando ogni distanza vale dodici, niente e' raggruppato e
+ * Tre valori e non di più: fra sezioni, dentro una sezione, fra due righe che
+ * si appartengono. Quando ogni distanza vale dodici, niente è raggruppato e
  * tutto ha lo stesso peso — che era il difetto di queste schermate.
  */
 object Space {
@@ -303,8 +303,8 @@ enum class HeroTone {
 /**
  * Un gruppo di impostazioni sotto un titolo.
  *
- * Il titolo e' piccolo e in colore secondario: deve dire di cosa si parla
- * senza competere con quello che c'e' dentro.
+ * Il titolo è piccolo e in colore secondario: deve dire di cosa si parla
+ * senza competere con quello che c'è dentro.
  */
 @Composable
 fun Section(
@@ -465,9 +465,9 @@ fun SettingRow(
  * Il pulsante che ferma qualcosa.
  *
  * Contornato e non pieno: fermare non deve avere lo stesso invito che ha
- * avviare. I colori li prende dal contenitore in cui vive, cosi' resta
+ * avviare. I colori li prende dal contenitore in cui vive, così resta
  * leggibile sia dentro una card verde sia dentro una rossa, senza casi
- * speciali — e soprattutto e' lo stesso pulsante ovunque, invece di due che
+ * speciali — e soprattutto è lo stesso pulsante ovunque, invece di due che
  * possono divergere.
  */
 @Composable

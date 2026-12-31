@@ -137,7 +137,7 @@ test('un Parent Node che si collega dopo trova le impostazioni correnti', async 
   const nurseryWs = await connect(nursery.token)
   await nurseryWs.next('welcome')
   nurseryWs.send({ type: 'detection', ...SETTINGS })
-  // Serve un giro perche' l'annuncio sia arrivato prima del Parent.
+  // Serve un giro perché l'annuncio sia arrivato prima del Parent.
   await new Promise((resolve) => setTimeout(resolve, 50))
 
   const parentWs = await connect(parent.token)

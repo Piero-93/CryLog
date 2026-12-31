@@ -113,7 +113,7 @@ test('un token inventato non vale', async () => {
   assert.equal(res.status, 401)
 })
 
-test('il token di amministrazione non basta: serve sapere chi si e', async () => {
+test('il token di amministrazione non basta: serve sapere chi si è', async () => {
   const res = await changeRole(ADMIN, { role: 'parent', name: 'Telefono' })
 
   assert.equal(res.status, 401)

@@ -16,10 +16,10 @@
  */
 
 // L'attività nella cameretta: eventi e stato dei dispositivi.
-export const ACTIVITY = `  // --- Attivita' nella cameretta -------------------------------------------
+export const ACTIVITY = `  // --- Attività nella cameretta -------------------------------------------
   //
-  // Legge /events con l'admin token, che la pagina ha gia': niente pairing del
-  // browser, niente Web Push. Finche' la scheda e' aperta basta l'API
+  // Legge /events con l'admin token, che la pagina ha già: niente pairing del
+  // browser, niente Web Push. Finché la scheda è aperta basta l'API
   // Notification, e il Web Push — con la cifratura del payload che si porta
   // dietro — non serve affatto.
   const NOTIFY = 'crylog-notify'
@@ -119,14 +119,14 @@ export const ACTIVITY = `  // --- Attivita' nella cameretta --------------------
         return
       }
 
-      // Dal piu' vecchio al piu' nuovo, cosi' le notifiche arrivano in ordine.
+      // Dal più vecchio al più nuovo, così le notifiche arrivano in ordine.
       const fresh = []
       for (let i = events.length - 1; i >= 0; i--) {
         const event = events[i]
         if (seen.has(event.id)) continue
         seen.add(event.id)
         // Al primo caricamento si prende nota e basta: altrimenti aprire la
-        // pagina sparerebbe trenta notifiche di rumori gia' passati.
+        // pagina sparerebbe trenta notifiche di rumori già passati.
         if (seeded) fresh.push(event)
       }
       fresh.forEach(notify)

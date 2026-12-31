@@ -36,14 +36,14 @@ import kotlinx.coroutines.flow.asSharedFlow
 /**
  * Consegna del token FCM all'Hub.
  *
- * Si manda a ogni sessione, senza ricordare se l'Hub lo abbia gia': l'Hub lo
- * sovrascrive e basta, mentre un "gia' inviato" tenuto qui non ha modo di
+ * Si manda a ogni sessione, senza ricordare se l'Hub lo abbia già: l'Hub lo
+ * sovrascrive e basta, mentre un "già inviato" tenuto qui non ha modo di
  * sapere se l'Hub lo ha davvero salvato. Un invio perso, un nuovo pairing o un
  * database ricreato lasciavano l'Hub senza token per sempre, e da quel momento
  * nessuna push partiva — senza un solo errore da nessuna parte.
  *
- * Sta fuori dal ViewModel perche' la connessione puo' essere di
- * [ListenService], e perche' [CryLogMessagingService] riceve i token nuovi
+ * Sta fuori dal ViewModel perché la connessione può essere di
+ * [ListenService], e perché [CryLogMessagingService] riceve i token nuovi
  * anche ad app chiusa.
  */
 object PushToken {
@@ -52,7 +52,7 @@ object PushToken {
 
     private val _renewed = MutableSharedFlow<String>(extraBufferCapacity = 1)
 
-    /** Token nuovi arrivati mentre il processo e' vivo: chi ha il socket li consegna subito. */
+    /** Token nuovi arrivati mentre il processo è vivo: chi ha il socket li consegna subito. */
     val renewed: SharedFlow<String> = _renewed.asSharedFlow()
 
     fun onRenewed(store: DeviceStore, token: String) {
@@ -63,8 +63,8 @@ object PushToken {
     /**
      * Chiede il token a Firebase e lo manda all'Hub.
      *
-     * Se Firebase non risponde si manda quello salvato: e' quasi sempre ancora
-     * buono, e un token vecchio all'Hub vale piu' di nessun token.
+     * Se Firebase non risponde si manda quello salvato: è quasi sempre ancora
+     * buono, e un token vecchio all'Hub vale più di nessun token.
      */
     fun deliver(store: DeviceStore, client: HubClient) {
         runCatching {

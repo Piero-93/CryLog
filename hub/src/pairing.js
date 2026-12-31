@@ -17,7 +17,7 @@
 
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 
-// Crockford base32: niente I, L, O, U — si dettano al telefono senza ambiguita'.
+// Crockford base32: niente I, L, O, U — si dettano al telefono senza ambiguità.
 const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
 const CODE_LENGTH = 8
 

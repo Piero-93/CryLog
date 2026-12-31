@@ -15,7 +15,7 @@
  * this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-// Registro delle connessioni vive. Non conosce WebSocket: una connessione e'
+// Registro delle connessioni vive. Non conosce WebSocket: una connessione è
 // un oggetto con send(), quindi la logica di fan-out si testa senza rete.
 export function createRegistry() {
   const connections = new Set()
@@ -44,7 +44,7 @@ export function createRegistry() {
   return { add, list, listByRole, listByDevice, broadcastToRole, isOnline, get size() { return connections.size } }
 }
 
-// Un Parent Node puo' avere piu' connessioni aperte (riconnessione in corso,
+// Un Parent Node può avere più connessioni aperte (riconnessione in corso,
 // app aperta su due schermi). Contiamo i device raggiunti, non i socket.
 export function countReachedDevices(connections) {
   return new Set(connections.map((c) => c.deviceId)).size
@@ -53,8 +53,8 @@ export function countReachedDevices(connections) {
 /**
  * Chi va raggiunto via push: i Parent Node che il WebSocket non copre.
  *
- * Mandare la push anche a chi e' gia' connesso raddoppierebbe l'avviso senza
- * aggiungere nulla, e consumerebbe batteria su un dispositivo che ha gia'
+ * Mandare la push anche a chi è già connesso raddoppierebbe l'avviso senza
+ * aggiungere nulla, e consumerebbe batteria su un dispositivo che ha già
  * ricevuto l'evento in tempo reale.
  */
 export function selectPushTargets(parents, isOnline) {

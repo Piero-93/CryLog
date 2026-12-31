@@ -134,16 +134,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val alerter = Alerter(application, viewModelScope)
 
     /**
-     * Il trasporto vive nel ViewModel solo per il Parent Node: sul Nursery
+     * Il trasporto del Parent Node. Vive nel ViewModel solo per lui: sul Nursery
      * appartiene al servizio, che deve poter rispondere anche con l'app chiusa.
-     */
-    /**
-     * Il trasporto del Parent Node.
      *
-     * Non e' piu' deciso una volta per tutte alla costruzione: da quando il
-     * ruolo si puo' cambiare senza rifare il pairing, un `val` avrebbe lasciato
+     * Non è più deciso una volta per tutte alla costruzione: da quando il
+     * ruolo si può cambiare senza rifare il pairing, un `val` avrebbe lasciato
      * un Parent appena diventato tale senza trasporto, e l'ascolto a richiesta
-     * avrebbe taciuto senza dire perche'.
+     * avrebbe taciuto senza dire perché.
      */
     private var transport: StreamTransport? = null
 
@@ -170,6 +167,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         return true
     }
+
     private var transportJob: Job? = null
 
     private fun rebuildTransport() {
@@ -217,7 +215,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             client.messages.collect {
                 if (store.continuousListening) return@collect
-                // Dopo il welcome e non all'apertura del socket: e' l'Hub a dire
+                // Dopo il welcome e non all'apertura del socket: è l'Hub a dire
                 // che ruolo ha questo telefono, e il token serve solo al Parent.
                 if (it is HubMessage.Welcome && it.role == Role.PARENT) {
                     PushToken.deliver(store, client)
@@ -301,11 +299,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Indirizzo e codice raccolti: manca solo sapere che telefono e' questo.
+     * Indirizzo e codice raccolti: manca solo sapere che telefono è questo.
      *
      * Il codice viene verificato prima di andare avanti — l'Hub lo controlla
-     * senza consumarlo — cosi' un codice sbagliato si scopre qui, dove c'e' il
-     * campo per correggerlo, invece che a scelta del ruolo gia' fatta.
+     * senza consumarlo — così un codice sbagliato si scopre qui, dove c'è il
+     * campo per correggerlo, invece che a scelta del ruolo già fatta.
      */
     fun submitConnection(hubUrl: String, code: String) {
         val url = hubUrl.trim().trimEnd('/')
@@ -323,7 +321,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Torna a indirizzo e codice, per esempio perche' il codice era sbagliato. */
+    /** Torna a indirizzo e codice, per esempio perché il codice era sbagliato. */
     fun backToConnect(error: String? = null) {
         val current = _uiState.value
         val url = when (current) {
@@ -358,7 +356,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         deviceName = device.name,
                         connection = ConnectionState.Disconnected,
                     )
-                    // Solo il Parent: la connessione del Nursery Node e' del suo
+                    // Solo il Parent: la connessione del Nursery Node è del suo
                     // servizio. Aprirne una anche qui dava all'Hub due socket
                     // dello stesso telefono, e con il monitoraggio fermo quello
                     // della UI lo teneva "online" per tutti i Parent Node.
@@ -444,8 +442,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * Applica le regolazioni al servizio, senza fermarlo.
      *
      * Prima si fermava e si riavviava, il che faceva cadere la connessione
-     * all'Hub: per tutti i Parent Node il Nursery spariva e tornava, cioe' un
-     * falso "nessuno sta sorvegliando" a ogni tocco sulla sensibilita'.
+     * all'Hub: per tutti i Parent Node il Nursery spariva e tornava, cioè un
+     * falso "nessuno sta sorvegliando" a ogni tocco sulla sensibilità.
      */
     private fun restartIfArmed() {
         if (!store.armed) return
@@ -484,16 +482,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             is HubMessage.NurseryOffline -> {
                 loadNurseries()
-                // Riguarda un altro Nursery Node: non e' quello che ascoltiamo.
+                // Riguarda un altro Nursery Node: non è quello che ascoltiamo.
                 if (!NurseryChoice.concerns(store.preferredNurseryId, message.nurseryId)) return
 
-                // Prima di qualunque avviso: sapere chi c'e' non e' un avviso, e
+                // Prima di qualunque avviso: sapere chi c'è non è un avviso, e
                 // con questo aggiornamento dopo la guardia la schermata ha
                 // continuato a offrire "Ascolta" verso un Nursery Node sparito.
                 _uiState.update { current ->
                     if (current !is UiState.Session) return@update current
                     // Sparito il Nursery, le sue impostazioni non si possono
-                    // piu' cambiare: i cursori non devono restare li' a fingere.
+                    // più cambiare: i cursori non devono restare lì a fingere.
                     val detections = current.detections - message.nurseryId
                     if (current.nurseryId != message.nurseryId) return@update current.copy(detections = detections)
                     current.copy(nurseryId = null, nurseryName = null, detections = detections)
@@ -513,7 +511,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             // Il Nursery Node è tornato: l'allarme non descrive più la realtà,
             // e al suo posto va lo stato di chi sorveglia.
             is HubMessage.NurseryOnline -> {
-                // Il menu mostra chi e' collegato: senza rileggere qui, quelle
+                // Il menu mostra chi è collegato: senza rileggere qui, quelle
                 // etichette resterebbero ferme all'ultima riconnessione.
                 loadNurseries()
                 if (!adopt(message.nurseryId, message.nurseryName)) return
@@ -548,16 +546,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Carica dall'Hub gli eventi già registrati.
-     *
-     * Gli eventi arrivati in tempo reale restano in cima: sono gli stessi, ma
-     * la cronologia è ordinata e potrebbe non contenere ancora l'ultimo.
-     */
-    /**
-     * L'elenco dei Nursery Node, per il menu che compare quando ce n'e' piu' di uno.
+     * L'elenco dei Nursery Node, per il menu che compare quando ce n'è più di uno.
      *
      * Un fallimento non si racconta: senza elenco il menu non compare e resta
-     * la regola di adozione, che e' il comportamento di sempre.
+     * la regola di adozione, che è il comportamento di sempre.
      */
     private fun loadNurseries() {
         val url = store.hubUrl ?: return
@@ -574,10 +566,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Sceglie quale Nursery Node ascoltare, quando ce n'e' piu' di uno.
+     * Sceglie quale Nursery Node ascoltare, quando ce n'è più di uno.
      *
      * La regola di [NurseryChoice] impedisce che si cambi stanza da soli; questa
-     * e' la strada per cambiarla apposta.
+     * è la strada per cambiarla apposta.
      */
     fun chooseNursery(id: String) {
         if (store.preferredNurseryId == id) return
@@ -597,13 +589,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         // Il servizio dell'ascolto continuo conosce il suo Nursery Node dagli
         // annunci, e l'Hub li rimanda tutti a chi si ricollega: spegnerlo e
-        // riaccenderlo e' il modo piu' semplice di fargli rileggere la scelta.
+        // riaccenderlo è il modo più semplice di fargli rileggere la scelta.
         if (store.continuousListening) {
             setContinuousListening(false)
             setContinuousListening(true)
         }
     }
 
+    /**
+     * Carica dall'Hub gli eventi già registrati.
+     *
+     * Gli eventi arrivati in tempo reale restano in cima: sono gli stessi, ma
+     * la cronologia è ordinata e potrebbe non contenere ancora l'ultimo.
+     */
     private fun loadHistory() {
         val url = store.hubUrl ?: return
         val token = store.deviceToken ?: return
@@ -649,9 +647,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
 
-            // Il Nursery Node puo' essere collegato all'Hub e non rispondere
+            // Il Nursery Node può essere collegato all'Hub e non rispondere
             // comunque: la richiesta arriva e l'offerta non torna. Senza un
-            // limite lo spinner resta li' per sempre, che e' il silenzio
+            // limite lo spinner resta lì per sempre, che è il silenzio
             // ambiguo che questo progetto esiste per evitare.
             delay(OFFER_TIMEOUT_MS)
             if (attempt == listenAttempt && transport?.state?.value is TransportState.Connecting) {
@@ -724,7 +722,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * Chiede al Nursery Node che si ascolta di regolare il rilevamento.
      *
      * Passa dalla connessione di chi la possiede: con l'ascolto continuo acceso
-     * e' del servizio, e aprirne un'altra qui lo scollegherebbe.
+     * è del servizio, e aprirne un'altra qui lo scollegherebbe.
      */
     fun configureDetection(settings: DetectionSettings) {
         val nurseryId = (_uiState.value as? UiState.Session)?.nurseryId ?: return
@@ -738,9 +736,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /**
      * Zittisce l'avviso in corso.
      *
-     * Aprire l'app non basta piu' a scartare la notifica: toccarla la fa
+     * Aprire l'app non basta più a scartare la notifica: toccarla la fa
      * sparire senza passare dall'intento di cancellazione, e l'avviso restava
-     * a vibrare senza piu' niente che lo fermasse.
+     * a vibrare senza più niente che lo fermasse.
      */
     fun silenceAlert() {
         AlertState.dismiss()
@@ -796,7 +794,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /**
      * Scollega davvero: il token viene buttato e servira un codice nuovo.
      *
-     * L'indirizzo dell'Hub resta: e' una proprieta dell'impianto, non del
+     * L'indirizzo dell'Hub resta: è una proprieta dell'impianto, non del
      * dispositivo che ci sta attaccato.
      */
     fun unpair() {
@@ -900,15 +898,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         /** Errori dell'Hub che riguardano il codice, non il ruolo. */
         val CODE_ERRORS = setOf("unknown_code", "already_used", "expired", "invalid_code_format")
 
-        /** Il tempo perche' la chiusura "fermato a mano" arrivi all'Hub prima del cambio di ruolo. */
+        /** Il tempo perché la chiusura "fermato a mano" arrivi all'Hub prima del cambio di ruolo. */
         const val STOP_ANNOUNCE_MS = 1_500L
 
         /**
-         * Quanto si aspetta l'offerta prima di dire che non arrivera'.
+         * Quanto si aspetta l'offerta prima di dire che non arriverà.
          *
-         * Lo stesso valore che `ListenService` usa per l'ascolto continuo: e'
-         * il tempo oltre il quale una sessione che non si e' aperta non si
-         * aprira' piu'.
+         * Lo stesso valore che `ListenService` usa per l'ascolto continuo: è
+         * il tempo oltre il quale una sessione che non si è aperta non si
+         * aprirà più.
          */
         const val OFFER_TIMEOUT_MS = 20_000L
         const val TAG = "CryLogViewModel"
