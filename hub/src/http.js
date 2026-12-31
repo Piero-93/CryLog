@@ -33,7 +33,7 @@ const MAX_BODY_BYTES = 8 * 1024
 
 // Intestazioni della pagina che l'Hub serve. La CSP ammette gli script e gli
 // stili inline perché la pagina è un unico documento che li porta con sé
-// (ui.js), ma niente di esterno: l'unica rete è l'Hub stesso, in fetch e in
+// (ui.js e ui/), ma niente di esterno: l'unica rete è l'Hub stesso, in fetch e in
 // WebSocket. `ws:` e `wss:` sono elencati a parte perché alcuni browser non
 // fanno coprire la WebSocket di stessa origine da 'self'. `frame-ancestors`
 // impedisce di incorniciare la pagina in un sito altrui, dove un clic
