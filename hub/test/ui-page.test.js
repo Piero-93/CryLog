@@ -51,3 +51,35 @@ test('un apostrofo non protetto viene riconosciuto come errore', () => {
   const rotto = "const messaggio = 'Serve l'admin token'"
   assert.throws(() => new Function(rotto), SyntaxError)
 })
+
+/**
+ * La CSP di http.js ammette un solo script e stile inline e niente di
+ * esterno. Un handler inline o una risorsa remota non darebbero errore qui:
+ * il browser li bloccherebbe in silenzio e la pagina resterebbe a metà.
+ */
+test('la pagina rispetta la CSP: niente handler inline, niente risorse esterne', () => {
+  // Solo nel markup: nello script `onmessage = ...` è codice, non un attributo.
+  const markup = PAIRING_PAGE.slice(0, PAIRING_PAGE.indexOf('<script>'))
+  assert.doesNotMatch(markup, /<[^>]*\son[a-z]+\s*=/i, 'handler inline (onclick e simili)')
+  assert.doesNotMatch(PAIRING_PAGE, /\b(?:src|href)\s*=\s*["']https?:/i, 'risorsa esterna')
+  assert.doesNotMatch(PAIRING_PAGE, /@import|url\(\s*["']?https?:/i, 'stile esterno')
+  assert.doesNotMatch(scriptOf(PAIRING_PAGE), /\beval\s*\(|new Function/)
+  assert.equal(PAIRING_PAGE.match(/<script/g).length, 1, 'più di un blocco script')
+})
+
+/** Chi sta in un hash è la scheda attiva: ricaricare o mandare il link la riapre. */
+test('le tre schede hanno un indirizzo e una sezione ciascuna', () => {
+  for (const tab of ['ascolta', 'eventi', 'dispositivi']) {
+    assert.match(PAIRING_PAGE, new RegExp(`href="#${tab}"`), `manca il link a #${tab}`)
+    assert.match(PAIRING_PAGE, new RegExp(`id="tab-${tab}"`), `manca la sezione di #${tab}`)
+  }
+})
+
+/**
+ * Nomi, rumori e dispositivi arrivano dall'Hub e da telefoni altrui: dentro
+ * la pagina entrano solo come testo.
+ */
+test('i dati remoti non passano da innerHTML', () => {
+  const script = scriptOf(PAIRING_PAGE)
+  assert.doesNotMatch(script, /\.(?:innerHTML|outerHTML)\s*=|insertAdjacentHTML/)
+})
