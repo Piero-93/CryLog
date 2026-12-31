@@ -194,9 +194,12 @@ export function createHttpHandler({ db, config, adminToken, registry, log, start
     if (method === 'DELETE' && path.startsWith('/devices/')) {
       if (!isAdmin(req)) return send(res, 401, { error: 'unauthorized' })
       const id = decodeURIComponent(path.slice('/devices/'.length))
-      return db.deleteDevice(id)
-        ? send(res, 200, { deleted: id })
-        : send(res, 404, { error: 'not_found' })
+      if (!db.deleteDevice(id)) return send(res, 404, { error: 'not_found' })
+
+      // Un dispositivo revocato non deve restare collegato: il token non vale
+      // più ma il socket già aperto continuerebbe a ricevere gli allarmi.
+      for (const connection of registry.listByDevice(id)) connection.terminate()
+      return send(res, 200, { deleted: id })
     }
 
     // Cambiare ruolo senza rifare il pairing.

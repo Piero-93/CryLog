@@ -24,6 +24,23 @@ import { createLogger } from './log.js'
 
 const log = createLogger()
 
+// Una promise rifiutata e dimenticata (una push, un fetch) non lascia lo stato
+// del processo in dubbio: si registra e si va avanti, perché abbattere l'Hub
+// per questo vorrebbe dire spegnere la sorveglianza di tutta la casa.
+process.on('unhandledRejection', (reason) => {
+  log.error(`promise rifiutata e non gestita: ${reason?.stack ?? reason}`)
+})
+
+// Un'eccezione sfuggita a ogni guardia invece lascia il processo in uno stato
+// che non conosciamo (Node stesso sconsiglia di proseguire): si registra e si
+// esce con codice 1. Il compose ha `restart: unless-stopped`, quindi l'Hub
+// riparte in pochi secondi e i telefoni si riconnettono da soli, meglio di un
+// Hub zoppo che sembra vivo.
+process.on('uncaughtException', (err) => {
+  log.error(`eccezione non gestita, esco: ${err.stack ?? err}`)
+  process.exit(1)
+})
+
 const db = openDatabase(config.dataDir)
 
 function resolveAdminToken() {
