@@ -1,0 +1,265 @@
+/*
+ * CryLog — self-hosted baby monitor
+ * Copyright (C) 2026 Piero Biagini
+ *
+ * This program is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free Software
+ * Foundation, either version 3 of the License, or (at your option) any later
+ * version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with
+ * this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * Additional permission under GNU GPL version 3 section 7
+ *
+ * If you modify this Program, or any covered work, by linking or combining it
+ * with Google Play Services and the Firebase SDKs (or modified versions of
+ * those libraries), the licensors of this Program grant you additional
+ * permission to convey the resulting work. See LICENSE-EXCEPTION.txt.
+ */
+
+
+package it.biagini.crylog.ui.settings
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import it.biagini.crylog.core.UpdateState
+import it.biagini.crylog.ui.SettingsCard
+import it.biagini.crylog.ui.Section
+import it.biagini.crylog.ui.Space
+import it.biagini.crylog.ui.TabPage
+import it.biagini.crylog.ui.UpdateCard
+
+/**
+ * Le Impostazioni, uguali per Parent Node e Nursery Node.
+ *
+ * È una funzione sola perché le cose che contiene non dipendono dal ruolo: i
+ * permessi di sistema, l'aggiornamento, il cambio di ruolo e lo scollegamento.
+ * Quello che cambia fra i due ruoli arriva come parametro, in particolare gli
+ * avvisi prima di un'azione che ferma qualcosa.
+ *
+ * @param batteryNote perché l'ottimizzazione della batteria conta per questo
+ *   ruolo; nullo se per questo ruolo, adesso, non conta e la riga non serve.
+ * @param showAutostart l'avvio automatico serve a chi riceve le push, cioè al
+ *   Parent Node: il Nursery Node le manda soltanto.
+ * @param updateWarning se c'è, prima di scaricare un aggiornamento si chiede
+ *   conferma: l'installazione ferma quello che il telefono sta facendo.
+ * @param roleChangeWarning se c'è, il cambio di ruolo chiede conferma con
+ *   questo testo.
+ * @param unpairWarning il testo della conferma di Scollega; la conferma c'è sempre.
+ */
+@Composable
+fun SettingsScreen(
+    checks: SystemChecks,
+    batteryNote: String?,
+    showAutostart: Boolean,
+    update: UpdateState,
+    onInstallUpdate: () -> Unit,
+    updateWarning: String?,
+    roleChangeWarning: String?,
+    onChangeRole: () -> Unit,
+    unpairWarning: String,
+    onUnpair: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var confirmingRoleChange by rememberSaveable { mutableStateOf(false) }
+    var confirmingUnpair by rememberSaveable { mutableStateOf(false) }
+
+    TabPage(modifier) {
+        Text("Impostazioni", style = MaterialTheme.typography.headlineSmall)
+
+        Section("Da sistemare") {
+            SettingsCard {
+                StatusRow(
+                    title = "Non disturbare",
+                    ok = checks.dndGranted,
+                    okText = "Gli avvisi suonano anche a telefono silenzioso.",
+                    problemText = "Con il Non disturbare acceso gli avvisi restano muti.",
+                    actionLabel = "Consenti gli avvisi",
+                    onAction = checks::openDndSettings,
+                )
+
+                if (batteryNote != null) {
+                    StatusRow(
+                        title = "Batteria",
+                        ok = checks.batteryExempt,
+                        okText = "CryLog non è limitato dall'ottimizzazione della batteria.",
+                        problemText = batteryNote + checks.miuiBatteryNote,
+                        actionLabel = "Consenti",
+                        onAction = checks::requestBatteryExemption,
+                    )
+                }
+
+                if (showAutostart && checks.autostartApplies) {
+                    StatusRow(
+                        title = "Avvio automatico",
+                        ok = !checks.autostartPending,
+                        okText = "Segnato come concesso. Android non permette di verificarlo.",
+                        problemText = "Su questo telefono gli avvisi ad app chiusa arrivano solo " +
+                            "se CryLog ha l'avvio automatico. Senza, non ricevi nulla e non " +
+                            "te ne accorgi.",
+                        actionLabel = "Apri le impostazioni",
+                        onAction = checks::openAutostartSettings,
+                        secondaryLabel = if (checks.autostartPending) "Fatto" else null,
+                        onSecondary = checks::markAutostartDone,
+                    )
+                }
+            }
+        }
+
+        Section("App") {
+            val context = LocalContext.current
+            val version = remember {
+                runCatching {
+                    context.packageManager.getPackageInfo(context.packageName, 0).versionName
+                }.getOrNull()
+            }
+
+            SettingsCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("Versione installata", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        version ?: "sconosciuta",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                if (update is UpdateState.None) {
+                    Text(
+                        "Nessun aggiornamento da installare.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            UpdateCard(state = update, onInstall = onInstallUpdate, warning = updateWarning)
+        }
+
+        Section("Dispositivo") {
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.Tight)) {
+                TextButton(
+                    onClick = { if (roleChangeWarning != null) confirmingRoleChange = true else onChangeRole() },
+                ) { Text("Cambia ruolo") }
+                TextButton(
+                    onClick = { confirmingUnpair = true },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) { Text("Scollega") }
+            }
+        }
+    }
+
+    if (confirmingRoleChange && roleChangeWarning != null) {
+        AlertDialog(
+            onDismissRequest = { confirmingRoleChange = false },
+            title = { Text("Cambiare ruolo?") },
+            text = { Text(roleChangeWarning) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmingRoleChange = false
+                    onChangeRole()
+                }) { Text("Continua") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmingRoleChange = false }) { Text("Annulla") }
+            },
+        )
+    }
+
+    if (confirmingUnpair) {
+        AlertDialog(
+            onDismissRequest = { confirmingUnpair = false },
+            title = { Text("Scollegare il dispositivo?") },
+            text = { Text(unpairWarning) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmingUnpair = false
+                    onUnpair()
+                }) { Text("Scollega") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmingUnpair = false }) { Text("Annulla") }
+            },
+        )
+    }
+}
+
+/**
+ * Una riga con lo stato di una cosa da sistemare.
+ *
+ * L'icona non è l'unica a dirlo: il testo cambia, e l'azione compare solo
+ * finché serve. Una riga a posto resta nell'elenco, così si vede che è stata
+ * controllata e non solo che manca da qualche parte.
+ */
+@Composable
+private fun StatusRow(
+    title: String,
+    ok: Boolean,
+    okText: String,
+    problemText: String,
+    actionLabel: String,
+    onAction: () -> Unit,
+    secondaryLabel: String? = null,
+    onSecondary: () -> Unit = {},
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(Space.Item),
+    ) {
+        Icon(
+            imageVector = if (ok) Icons.Default.CheckCircle else Icons.Default.WarningAmber,
+            contentDescription = if (ok) "A posto" else "Da sistemare",
+            tint = if (ok) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error,
+            modifier = Modifier.size(24.dp),
+        )
+
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.Tight)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                if (ok) okText else problemText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (!ok || secondaryLabel != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.Tight)) {
+                    OutlinedButton(onClick = onAction) { Text(actionLabel) }
+                    if (secondaryLabel != null) {
+                        TextButton(onClick = onSecondary) { Text(secondaryLabel) }
+                    }
+                }
+            }
+        }
+    }
+}

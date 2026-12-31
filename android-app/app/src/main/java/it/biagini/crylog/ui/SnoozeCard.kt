@@ -49,6 +49,37 @@ import java.text.DateFormat
 import java.util.Date
 
 /**
+ * L'ora corrente, che si rinfresca da sola alla scadenza della sospensione.
+ *
+ * Chi mostra lo stato "sospeso" (la card qui sotto e la riga in cima alla
+ * prima scheda) torna da solo allo stato normale alla scadenza, senza
+ * polling: un solo risveglio, all'ora giusta.
+ */
+@Composable
+private fun rememberNow(mutedUntil: Long): Long {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(mutedUntil) {
+        now = System.currentTimeMillis()
+        val remaining = mutedUntil - now
+        if (remaining > 0) {
+            // Il secondo in più copre il ritardo fra l'orologio dei ritardi e
+            // quello del telefono: senza, la card potrebbe restare "sospesa".
+            delay(remaining + 1_000)
+            now = System.currentTimeMillis()
+        }
+    }
+    return now
+}
+
+/** Vero finché la sospensione degli avvisi è attiva. */
+@Composable
+fun rememberIsMuted(mutedUntil: Long): Boolean = AlertSnooze.isMuted(mutedUntil, rememberNow(mutedUntil))
+
+/** L'ora di fine sospensione, scritta come la scrive il telefono. */
+fun formatMutedUntil(mutedUntil: Long): String =
+    DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(mutedUntil))
+
+/**
  * Sospende gli avvisi di rumore di questo Parent Node, per un tempo.
  *
  * Lo stato sospeso occupa un posto ben visibile e non una riga nelle
@@ -64,22 +95,10 @@ fun SnoozeCard(
     onResume: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // La card torna da sola allo stato normale alla scadenza, senza polling:
-    // un solo risveglio, all'ora giusta.
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(mutedUntil) {
-        now = System.currentTimeMillis()
-        val remaining = mutedUntil - now
-        if (remaining > 0) {
-            // Il secondo in più copre il ritardo fra l'orologio dei ritardi e
-            // quello del telefono: senza, la card potrebbe restare "sospesa".
-            delay(remaining + 1_000)
-            now = System.currentTimeMillis()
-        }
-    }
+    val now = rememberNow(mutedUntil)
 
     if (AlertSnooze.isMuted(mutedUntil, now)) {
-        val until = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(mutedUntil))
+        val until = formatMutedUntil(mutedUntil)
         NoticeCard(
             text = "Avvisi di rumore sospesi fino alle $until. " +
                 "Il Nursery Node fermato o sparito ti avvisa comunque.",
