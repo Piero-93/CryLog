@@ -24,6 +24,7 @@ import {
   hashSecret,
   normalizePairingCode,
 } from './pairing.js'
+import { clientIp, createRateLimits } from './ratelimit.js'
 import { ROLES } from './protocol.js'
 import { PAIRING_PAGE } from './ui.js'
 import { sendApk } from './update.js'
@@ -54,9 +55,10 @@ const PAGE_HEADERS = {
   ].join('; '),
 }
 
-const send = (res, status, payload) => {
+const send = (res, status, payload, headers = {}) => {
   const body = JSON.stringify(payload)
   res.writeHead(status, {
+    ...headers,
     'content-type': 'application/json',
     'content-length': Buffer.byteLength(body),
     'x-content-type-options': 'nosniff',
@@ -101,17 +103,32 @@ export const bearerToken = (req) => {
   return token.length > 0 ? token : null
 }
 
-export function createHttpHandler({ db, config, adminToken, registry, log, startedAt, appRelease = null, now = Date.now }) {
-  const requireDevice = (req) => {
-    const token = bearerToken(req)
-    if (!token) return null
-    return db.findDeviceByTokenHash(hashSecret(token))
+export function createHttpHandler({ db, config, adminToken, registry, log, startedAt, appRelease = null, now = Date.now, limits = createRateLimits({}, now) }) {
+  // Chi presenta un token lo presenta una volta per richiesta, ma gli
+  // endpoint chiedono "è un dispositivo?" e "è l'admin?" in sequenza: si
+  // decide una volta sola, altrimenti l'admin con il token giusto risulterebbe
+  // un fallimento al controllo del dispositivo.
+  const verdicts = new WeakMap()
+  const verdict = (req) => {
+    let result = verdicts.get(req)
+    if (!result) {
+      const token = bearerToken(req)
+      result = {
+        device: token ? db.findDeviceByTokenHash(hashSecret(token)) : null,
+        admin: token !== null && constantTimeEquals(token, adminToken),
+      }
+      verdicts.set(req, result)
+      if (token && !result.device && !result.admin) {
+        limits.authFailures.hit(clientIp(req, limits.trustProxy))
+      }
+    }
+    return result
   }
 
-  const isAdmin = (req) => {
-    const token = bearerToken(req)
-    return token !== null && constantTimeEquals(token, adminToken)
-  }
+  const requireDevice = (req) => verdict(req).device
+  const isAdmin = (req) => verdict(req).admin
+
+  const tooManyRequests = (res) => send(res, 429, { error: 'rate_limited' }, { 'retry-after': '60' })
 
   return async function handle(req, res) {
     let url
@@ -122,6 +139,13 @@ export function createHttpHandler({ db, config, adminToken, registry, log, start
     }
     const path = url.pathname
     const method = req.method
+    const ip = clientIp(req, limits.trustProxy)
+
+    // Un indirizzo che ha già sbagliato troppi token non arriva nemmeno a
+    // far confrontare quello nuovo: è il punto di tutto il limite.
+    if (req.headers.authorization !== undefined && limits.authFailures.isLimited(ip)) {
+      return tooManyRequests(res)
+    }
 
     if (method === 'GET' && (path === '/' || path === '/index.html')) {
       res.writeHead(200, PAGE_HEADERS)
@@ -152,6 +176,7 @@ export function createHttpHandler({ db, config, adminToken, registry, log, start
     }
 
     if (method === 'POST' && path === '/pair') {
+      if (!limits.pairing.hit(ip)) return tooManyRequests(res)
       const parsed = await readJsonBody(req)
       if (!parsed.ok) return send(res, 400, { error: parsed.error })
 
@@ -187,10 +212,10 @@ export function createHttpHandler({ db, config, adminToken, registry, log, start
     // l'utente abbandona, l'Hub resta come prima.
     //
     // Nota: e' un oracolo, dice se un codice esiste. Lo e' gia' /pair, che pero'
-    // consuma quando indovina; qui si puo' sondare a costo zero. Su un Hub
-    // raggiungibile solo dentro la tailnet il rischio e' accettabile, ma se un
-    // giorno l'Hub finisse esposto questo endpoint andrebbe limitato.
+    // consuma quando indovina; qui si può sondare a costo zero. Per questo
+    // condivide con /pair il limite di tentativi per indirizzo.
     if (method === 'POST' && path === '/pairing-codes/verify') {
+      if (!limits.pairing.hit(ip)) return tooManyRequests(res)
       const parsed = await readJsonBody(req)
       if (!parsed.ok) return send(res, 400, { error: parsed.error })
 

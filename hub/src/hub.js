@@ -22,6 +22,7 @@ import { attachWebSocket } from './ws.js'
 import { createFcmSender } from './fcm.js'
 import { createWatchdog } from './watchdog.js'
 import { loadAppRelease } from './update.js'
+import { createRateLimits } from './ratelimit.js'
 
 const SILENT = { info() {}, warn() {}, error() {} }
 
@@ -34,7 +35,9 @@ export function createHub({ config, db, adminToken, fcm = createFcmSender(), log
   if (appRelease) log.info(`APK ${appRelease.version} pronto per l'aggiornamento dei telefoni`)
   else log.info(`aggiornamento dell'app non disponibile: ${noApkReason}`)
 
-  const handle = createHttpHandler({ db, config, adminToken, registry, log, startedAt, appRelease, now })
+  const limits = createRateLimits(config, now)
+
+  const handle = createHttpHandler({ db, config, adminToken, registry, log, startedAt, appRelease, now, limits })
 
   const server = createServer((req, res) => {
     handle(req, res).catch((err) => {
@@ -46,7 +49,7 @@ export function createHub({ config, db, adminToken, fcm = createFcmSender(), log
     })
   })
 
-  const sockets = attachWebSocket({ server, db, config, registry, fcm, log, now })
+  const sockets = attachWebSocket({ server, db, config, registry, fcm, log, now, limits })
 
   const watchdog = createWatchdog({
     registry,

@@ -381,8 +381,14 @@ Everything is an environment variable; there is no configuration file.
 | `CRYLOG_OFFLINE_AFTER_MS` | `90000` | silence after which a Nursery Node is declared offline. Three missed beats: a false alarm at night costs more than a few seconds of delay |
 | `CRYLOG_WATCHDOG_TICK_MS` | `15000` | how often the watchdog looks |
 | `CRYLOG_PAIRING_TTL_MS` | `600000` | pairing code lifetime |
+| `CRYLOG_PAIR_ATTEMPTS_PER_MIN` | `10` | attempts on `/pair` and `/pairing-codes/verify` per address per minute, shared between the two; past it the Hub answers 429 |
+| `CRYLOG_AUTH_FAILURES_PER_MIN` | `20` | requests with a wrong token per address per minute, HTTP and WebSocket together; past it that address gets 429 until the minute is over, even with a right token |
+| `CRYLOG_NOISE_EVENTS_PER_MIN` | `30` | noise events per Nursery Node per minute; the rest are dropped |
+| `CRYLOG_TRUST_PROXY` | unset | set to `1` behind a reverse proxy that adds `X-Forwarded-For`, so the limits count real clients and not the proxy. Leave it unset otherwise: the header is the client's to write |
 | `CRYLOG_FCM_CREDENTIALS` | unset | path to the Firebase service account. Absent means no push, and the Hub says so |
 | `CRYLOG_VERSION` | `dev` | what `/health` reports as its version |
+
+The rate limits are counted in memory over a fixed one-minute window, so a restart clears them.
 
 Any of the numeric ones refuses to start on a value that is not a positive number, rather than
 silently falling back to a default you did not choose.
@@ -400,7 +406,7 @@ token, as marked.
 | `POST` | `/pairing-codes/verify` | none | says whether a code is valid **without consuming it**, so a typo is caught where it is typed |
 | `POST` | `/pair` | the code itself | redeems it: returns `deviceId` and the device token |
 | `GET` | `/devices` | device or admin | the registry, with online status |
-| `DELETE` | `/devices/{id}` | admin | unpairs a device |
+| `DELETE` | `/devices/{id}` | admin | unpairs a device and closes its open connections |
 | `POST` | `/device/role` | device | changes role and name without re-pairing |
 | `GET` | `/app/latest` | device | the APK this image carries: `version`, `versionCode`, `size`, `sha256`; 404 if it has none |
 | `GET` | `/app/crylog.apk` | device | the file itself |
@@ -412,7 +418,7 @@ Over the WebSocket, from a device:
 | Message | Payload |
 |---|---|
 | `heartbeat` | — |
-| `noise` | `startedAt`, optional `endedAt`, optional `peakDb` |
+| `noise` | `startedAt`, optional `endedAt`, optional `peakDb`. `endedAt` before `startedAt`, or either more than a day away from the Hub's clock, is refused with `invalid_ended_at` or `invalid_started_at` |
 | `signal` | `to`, `payload` — WebRTC offer, answer or ICE candidate, opaque to the Hub |
 | `fcm-token` | `token` |
 | `detection` | Nursery Node only: `thresholdDb` (−60 to −5), `minDurationMs` (100–10000), `cooldownMs` (5000–3600000), optional `changedBy` |
@@ -489,8 +495,8 @@ The short version:
    connection, the nursery itself — ends in a noise the parent will hear, not in a blank screen.
 5. **`/pairing-codes/verify` is deliberately an oracle.** It tells anyone whether a code exists.
    `/pair` already does, but consumes the code when it guesses right; this one can be probed for
-   free. On a Hub reachable only inside the tailnet that is an acceptable trade for catching a typo
-   where it is typed. If the Hub were ever exposed, this endpoint would need a rate limit.
+   free. It shares a per-address attempt limit with `/pair` (`CRYLOG_PAIR_ATTEMPTS_PER_MIN`), which
+   makes guessing impractical, but the Hub is still meant to be reachable only inside the tailnet.
 6. **Streaming sits behind a transport interface.** WebRTC is the only implementation, and the
    interface exists so that the alerting path never has to know which one it is.
 

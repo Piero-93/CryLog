@@ -17,6 +17,7 @@
 
 import { WebSocketServer } from 'ws'
 import { bearerToken } from './http.js'
+import { clientIp, createRateLimits } from './ratelimit.js'
 import { selectPushTargets } from './fanout.js'
 import { noisePayload, offlinePayload } from './fcm.js'
 import { hashSecret, generateDeviceId } from './pairing.js'
@@ -34,12 +35,18 @@ import {
   welcome,
 } from './protocol.js'
 
+// Quanto un orario di un evento rumore può discostarsi dall'ora dell'Hub. Largo
+// apposta: un telefono con l'orologio sbagliato di qualche ora deve poter
+// ancora dare l'allarme, ma un valore di anni fa o del 2099 è un errore del
+// client e finirebbe nello storico a falsare l'ordine degli eventi.
+const NOISE_TIME_MARGIN_MS = 24 * 60 * 60_000
+
 const rejectUpgrade = (socket, status, reason) => {
   socket.write(`HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\n\r\n`)
   socket.destroy()
 }
 
-export function attachWebSocket({ server, db, config, registry, fcm, log = console, now = Date.now }) {
+export function attachWebSocket({ server, db, config, registry, fcm, log = console, now = Date.now, limits = createRateLimits({}, now) }) {
   // Durante lo shutdown i socket vengono chiusi in massa e i loro handler
   // girano dopo che il database e stato chiuso: senza questa guardia
   // finirebbero su statement gia finalizzati.
@@ -69,8 +76,16 @@ export function attachWebSocket({ server, db, config, registry, fcm, log = conso
     const token = bearerToken(req) ?? url.searchParams.get('token')
     if (!token) return rejectUpgrade(socket, 401, 'Unauthorized')
 
+    // Stesso conteggio dei token sbagliati dell'HTTP: provarli sulla WebSocket
+    // non deve essere un modo per aggirare il limite.
+    const ip = clientIp(req, limits.trustProxy)
+    if (limits.authFailures.isLimited(ip)) return rejectUpgrade(socket, 429, 'Too Many Requests')
+
     const device = db.findDeviceByTokenHash(hashSecret(token))
-    if (!device) return rejectUpgrade(socket, 401, 'Unauthorized')
+    if (!device) {
+      limits.authFailures.hit(ip)
+      return rejectUpgrade(socket, 401, 'Unauthorized')
+    }
 
     wss.handleUpgrade(req, socket, head, (ws) => onConnection(ws, device))
   })
@@ -232,6 +247,22 @@ export function attachWebSocket({ server, db, config, registry, fcm, log = conso
           connection.send(error('role_not_allowed'))
           return
         }
+        const outOfRange = (at) => Math.abs(at - now()) > NOISE_TIME_MARGIN_MS
+        if (outOfRange(message.startedAt)) {
+          connection.send(error('invalid_started_at'))
+          return
+        }
+        if (message.endedAt !== null && (message.endedAt < message.startedAt || outOfRange(message.endedAt))) {
+          connection.send(error('invalid_ended_at'))
+          return
+        }
+        // Oltre il limite l'evento si scarta: un client impazzito altrimenti
+        // manderebbe una push a ogni genitore per ognuno dei suoi messaggi.
+        if (!limits.noise.hit(device.id)) {
+          log.warn(`troppi eventi rumore da "${device.name}", scartato`)
+          return
+        }
+
         // L'evento si costruisce prima e si salva dopo: se il database lancia
         // (disco pieno, vincolo) l'allarme deve comunque arrivare ai genitori,
         // che è l'unica cosa che conta di notte.
