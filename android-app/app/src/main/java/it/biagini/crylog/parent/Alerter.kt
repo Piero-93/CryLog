@@ -108,25 +108,31 @@ class Alerter(private val context: Context, private val scope: CoroutineScope) {
 
     private fun flash() {
         val manager = context.getSystemService(CameraManager::class.java) ?: return
-        val cameraId = manager.cameraIdList.firstOrNull { id ->
-            manager.getCameraCharacteristics(id)
-                .get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
-        } ?: return
 
         flashJob?.cancel()
         flashJob = scope.launch {
+            var cameraId: String? = null
             try {
+                // Dentro il try: elencare le fotocamere può lanciare
+                // CameraAccessException (fotocamera disabilitata dal sistema o
+                // da un criterio), e l'avviso non deve cadere per questo.
+                val torchId = manager.cameraIdList.firstOrNull { id ->
+                    manager.getCameraCharacteristics(id)
+                        .get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+                } ?: return@launch
+                cameraId = torchId
+
                 repeat(FLASH_BLINKS) {
-                    manager.setTorchMode(cameraId, true)
+                    manager.setTorchMode(torchId, true)
                     delay(FLASH_ON_MS)
-                    manager.setTorchMode(cameraId, false)
+                    manager.setTorchMode(torchId, false)
                     delay(FLASH_OFF_MS)
                 }
             } catch (e: Exception) {
                 // La torcia può essere occupata da un'altra app: non è un motivo
                 // per far fallire l'avviso, la vibrazione è già partita.
                 Log.w(TAG, "flash non disponibile: ${e.message}")
-                runCatching { manager.setTorchMode(cameraId, false) }
+                cameraId?.let { id -> runCatching { manager.setTorchMode(id, false) } }
             }
         }
     }

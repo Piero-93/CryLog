@@ -14,7 +14,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONException
 import org.json.JSONObject
 import java.nio.ByteBuffer
+import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
+import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
 import org.webrtc.AudioTrackSink
 import org.webrtc.DataChannel
@@ -80,7 +82,7 @@ class WebRtcTransport(
      * altro darebbe un guasto difficilissimo da leggere.
      */
     private class Listener(val id: String) {
-        var connection: PeerConnection? = null
+        @Volatile var connection: PeerConnection? = null
 
         /**
          * I candidati arrivati prima della descrizione remota.
@@ -90,20 +92,37 @@ class WebRtcTransport(
          */
         val pending = mutableListOf<IceCandidate>()
 
-        var talking = false
-        var wantsVideo = false
+        @Volatile var talking = false
+        @Volatile var wantsVideo = false
     }
 
-    /** In ordine di arrivo: il primo che ha chiesto è il primo della lista. */
-    private val listeners = LinkedHashMap<String, Listener>()
+    /**
+     * In ordine di arrivo: il primo che ha chiesto è il primo della lista.
+     *
+     * Lo toccano le coroutine del segnalamento e i thread di WebRTC (una
+     * connessione che cade chiude il suo ascoltatore da lì), quindi ogni
+     * operazione è sincronizzata. Chi deve scorrerla lavora su una copia, da
+     * [listenersSnapshot]: tenere il lock mentre si fa `dispose()` di una
+     * connessione rischia di bloccare il thread di WebRTC che lo sta aspettando.
+     */
+    private val listeners: MutableMap<String, Listener> =
+        Collections.synchronizedMap(LinkedHashMap())
+
+    private fun listenersSnapshot(): List<Listener> = synchronized(listeners) { listeners.values.toList() }
+
+    // I campi dei media sono scritti dalle coroutine e letti dai thread di
+    // WebRTC e della cattura audio: @Volatile basta, perché ogni campo è
+    // indipendente dagli altri e si assegna per intero.
 
     // --- Media del Nursery Node: uno solo, per tutti gli ascoltatori ---
-    private var roomAudio: AudioTrack? = null
-    private var roomVideo: VideoTrack? = null
+    @Volatile private var roomAudio: AudioTrack? = null
+    @Volatile private var roomAudioSource: AudioSource? = null
+    @Volatile private var roomVideo: VideoTrack? = null
 
     // --- Media del Parent Node, che di sessioni ne ha sempre una ---
-    private var talkBackAudio: AudioTrack? = null
-    private var remoteAudio: AudioTrack? = null
+    @Volatile private var talkBackAudio: AudioTrack? = null
+    @Volatile private var talkBackSource: AudioSource? = null
+    @Volatile private var remoteAudio: AudioTrack? = null
 
     /**
      * Il sink attaccato a [remoteAudio], tenuto per poterlo staccare.
@@ -114,7 +133,7 @@ class WebRtcTransport(
      * peggio, `lastFrameAtMs` resta fresco, quindi il watchdog crede che
      * l'audio scorra quando non scorre piu'.
      */
-    private var remoteAudioSink: AudioTrackSink? = null
+    @Volatile private var remoteAudioSink: AudioTrackSink? = null
 
     /**
      * I canali del livello, uno per ascoltatore.
@@ -125,10 +144,10 @@ class WebRtcTransport(
     private val levelChannels = ConcurrentHashMap<String, DataChannel>()
 
     /** Sul Parent: il canale del livello ricevuto, per poterlo chiudere. */
-    private var remoteLevelChannel: DataChannel? = null
+    @Volatile private var remoteLevelChannel: DataChannel? = null
 
     /** Ricordato dalla richiesta: serve quando arriva l offerta, non prima. */
-    private var wantTalkBack = false
+    @Volatile private var wantTalkBack = false
 
     override suspend fun start(request: StreamRequest): Result<Unit> = runCatching {
         stop()
@@ -204,9 +223,11 @@ class WebRtcTransport(
         // Il microfono si apre una volta sola e la sua traccia va a tutti: una
         // seconda cattura sullo stesso microfono è fragile, e comunque inutile
         // visto che il suono sarebbe identico.
-        val audio = roomAudio ?: factory
-            .createAudioTrack("audio", factory.createAudioSource(MediaConstraints()))
-            .also { roomAudio = it }
+        val audio = roomAudio ?: run {
+            val source = factory.createAudioSource(MediaConstraints())
+            roomAudioSource = source
+            factory.createAudioTrack("audio", source).also { roomAudio = it }
+        }
         pc.addTrack(audio, listOf(STREAM_ID))
 
         // Il video ha due interruttori indipendenti: quello del Parent Node che
@@ -275,6 +296,7 @@ class WebRtcTransport(
             Log.i(TAG, "aggiungo la traccia per il talk-back")
             val factory = WebRtcFactory.get(context)
             val source = factory.createAudioSource(MediaConstraints())
+            talkBackSource = source
             talkBackAudio = factory.createAudioTrack("talkback", source).also {
                 it.setEnabled(false)
                 pc.addTrack(it, listOf(STREAM_ID))
@@ -366,18 +388,18 @@ class WebRtcTransport(
         // Il Nursery sospende il rilevamento mentre parli: altrimenti il suo
         // microfono risentirebbe la tua voce dallo speaker e la segnalerebbe
         // come rumore in cameretta.
-        listeners.keys.forEach { send(it, SignalPayload.Talk(enabled)) }
+        synchronized(listeners) { listeners.keys.toList() }.forEach { send(it, SignalPayload.Talk(enabled)) }
     }
 
     override suspend fun stop() {
         if (listeners.isNotEmpty()) Log.i(TAG, "chiusura di ${listeners.size} sessioni")
-        listeners.keys.toList().forEach { closeListener(it, notify = true) }
+        synchronized(listeners) { listeners.keys.toList() }.forEach { closeListener(it, notify = true) }
 
         wantTalkBack = false
-        talkBackAudio = null
+        releaseTalkBack()
         detachRemoteAudioSink()
         remoteAudio = null
-        roomAudio = null
+        releaseRoomAudio()
         onRemoteVideo(null)
         onRemoteAudio(null)
         remoteLevelChannel?.let { channel ->
@@ -418,7 +440,31 @@ class WebRtcTransport(
 
         refreshTalkBack()
         releaseCameraIfUnused()
+        // L'ultimo che se ne va spegne anche il microfono: senza dispose la
+        // traccia e la sua sorgente restavano vive nel codice nativo, e il
+        // microfono aperto, anche con la cameretta senza nessuno in ascolto.
+        if (role == Role.NURSERY && listeners.isEmpty()) releaseRoomAudio()
         refreshListeners()
+    }
+
+    /** Libera la traccia del microfono della stanza e la sua sorgente. */
+    private fun releaseRoomAudio() {
+        val track = roomAudio
+        val source = roomAudioSource
+        roomAudio = null
+        roomAudioSource = null
+        track?.dispose()
+        source?.dispose()
+    }
+
+    /** Libera la traccia del talk-back e la sua sorgente. */
+    private fun releaseTalkBack() {
+        val track = talkBackAudio
+        val source = talkBackSource
+        talkBackAudio = null
+        talkBackSource = null
+        track?.dispose()
+        source?.dispose()
     }
 
     override fun publishLevel(levelDb: Double, thresholdDb: Double) {
@@ -469,12 +515,12 @@ class WebRtcTransport(
 
     /** Il rilevamento tace se **almeno uno** sta parlando, non solo l'ultimo. */
     private fun refreshTalkBack() {
-        onTalkBack(listeners.values.any { it.talking })
+        onTalkBack(listenersSnapshot().any { it.talking })
     }
 
     /** La fotocamera resta accesa finché almeno un ascoltatore vuole il video. */
     private fun releaseCameraIfUnused() {
-        if (listeners.values.any { it.wantsVideo }) return
+        if (listenersSnapshot().any { it.wantsVideo }) return
         if (!camera.isRunning) return
 
         camera.stop()

@@ -28,6 +28,7 @@ import android.util.Log
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import it.biagini.crylog.core.HubProtocol
+import it.biagini.crylog.core.NurseryChoice
 import it.biagini.crylog.core.Role
 import it.biagini.crylog.hub.DeviceStore
 import kotlinx.coroutines.CoroutineScope
@@ -79,6 +80,16 @@ class CryLogMessagingService : FirebaseMessagingService() {
             // sorvegliando, e senza push il genitore lo scoprirebbe domattina.
             "nursery-offline" -> {
                 val nurseryId = message.data["nurseryId"] ?: return
+
+                // La stessa regola dell'app aperta e dell'ascolto continuo, in
+                // [NurseryChoice]: un altro Nursery Node che si spegne non è
+                // quello che ascolto, e svegliare qualcuno per lui è un falso
+                // allarme. Prima di markSeen, o la push scarterebbe poi quella
+                // vera.
+                if (!NurseryChoice.concerns(store.preferredNurseryId, nurseryId)) {
+                    Log.d(TAG, "nursery offline di un altro Nursery Node, push ignorata")
+                    return
+                }
                 if (!SeenEvents.markSeen("offline:$nurseryId")) return
 
                 val reason = message.data["reason"]
