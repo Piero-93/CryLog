@@ -39,7 +39,7 @@ export const PAIRING_PAGE = `<!doctype html>
   :root {
     color-scheme: dark light;
     --fg: #e3e2e6; --bg: #111318; --card: #1e2025; --muted: #9a9ca6;
-    --accent: #aec6ff; --on-accent: #002d6b; --border: #2a2c33; --line: #3a3c44;
+    --accent: #aec6ff; --accent-text: #aec6ff; --on-accent: #002d6b; --border: #2a2c33; --line: #3a3c44;
     --danger: #f0958c;
     --good-bg: #1f4a2c; --good-fg: #9fe0b0; --good-line: #2c6a40; --good-ink: #cdeed6;
     --bar: #7fd38f; --sel: #2e4a7d; --sel-fg: #e3e2e6;
@@ -50,7 +50,7 @@ export const PAIRING_PAGE = `<!doctype html>
   @media (prefers-color-scheme: light) {
     :root {
       --fg: #101418; --bg: #f4f6f8; --card: #fff; --muted: #5b6472;
-      --accent: #2f6fed; --on-accent: #fff; --border: #e2e6ea; --line: #d3d9df;
+      --accent: #2f6fed; --accent-text: #2a63d4; --on-accent: #fff; --border: #e2e6ea; --line: #d3d9df;
       --danger: #c0362c;
       --good-bg: #e8f5ec; --good-fg: #0f6b34; --good-line: #bfe3cc; --good-ink: #0f6b34;
       --bar: #2f6fed; --sel: #2f6fed; --sel-fg: #fff;
@@ -77,7 +77,7 @@ export const PAIRING_PAGE = `<!doctype html>
             text-decoration: none; font-weight: 500; font-size: .92rem;
             border-bottom: 2px solid transparent; margin-bottom: -1px; }
   .tabs a:hover { color: var(--fg); }
-  .tabs a[aria-current] { color: var(--accent); border-bottom-color: var(--accent); }
+  .tabs a[aria-current] { color: var(--accent-text); border-bottom-color: var(--accent); }
   .tabs a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .topbar .pill { margin-left: auto; }
   @media (min-width: 40rem) {
@@ -173,7 +173,7 @@ export const PAIRING_PAGE = `<!doctype html>
 
   .switchrow { display: flex; align-items: center; gap: var(--s2); }
   .switchrow .who { flex: 1; }
-  .switch { width: 44px; height: 24px; padding: 0; margin: 0; border-radius: 12px; flex: none;
+  .switch { border: 1px solid var(--muted); width: 44px; height: 24px; padding: 0; margin: 0; border-radius: 12px; flex: none;
             background: var(--line); position: relative; transition: background-color .15s; }
   .switch::after { content: ""; position: absolute; top: 4px; left: 4px; width: 16px; height: 16px;
                    border-radius: 50%; background: var(--muted); transition: left .15s, background-color .15s; }
@@ -200,7 +200,7 @@ export const PAIRING_PAGE = `<!doctype html>
   ul > li:last-child { padding-bottom: 0; }
   li.empty { color: var(--muted); justify-content: center; padding: var(--s3) 0; font-size: .9rem; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; }
-  .dot.on { background: var(--bar); }
+  .dot.on { background: var(--good-fg); }
   .who { min-width: 0; }
   .who strong { display: block; font-weight: 500; overflow: hidden;
                 text-overflow: ellipsis; white-space: nowrap; }
@@ -243,7 +243,7 @@ export const PAIRING_PAGE = `<!doctype html>
     </div>
 
     <div class="card hero" id="hero">
-      <span class="headline state" id="listenState"></span>
+      <span class="headline state" id="listenState" role="status"></span>
       <span class="sub" id="lastNoise"></span>
       <canvas class="chart" id="level"></canvas>
       <div class="axis"><span>30 secondi fa</span><span>adesso</span></div>
@@ -258,7 +258,7 @@ export const PAIRING_PAGE = `<!doctype html>
     </div>
 
     <button class="big" id="listen">Ascolta</button>
-    <div class="error" id="listenError" hidden></div>
+    <div class="error" id="listenError" role="alert" hidden></div>
     <audio id="audio" autoplay playsinline></audio>
 
   </div>
@@ -446,6 +446,18 @@ export const PAIRING_PAGE = `<!doctype html>
     list.replaceChildren(li)
   }
 
+  // Eventi e accoppiamento usano la chiave ma si scrive solo in Dispositivi:
+  // il messaggio porta lì con un link invece di lasciare a indovinare.
+  const setNeedsKey = (list) => {
+    const li = document.createElement('li')
+    li.className = 'empty'
+    const link = document.createElement('a')
+    link.href = '#dispositivi'
+    link.textContent = 'Dispositivi'
+    li.append("Serve la chiave dell'Hub: scrivila in ", link, '.')
+    list.replaceChildren(li)
+  }
+
   const showError = (message) => {
     $('error').textContent = message
     $('error').hidden = false
@@ -606,7 +618,7 @@ export const PAIRING_PAGE = `<!doctype html>
   const showLastNoise = () => {
     const room = $('nursery').value
     const last = lastEvents.find((e) => !room || e.nurseryId === room)
-    $('lastNoise').textContent = last ? 'Ultimo rumore ' + agoText(last.startedAt) : 'Nessun rumore recente'
+    $('lastNoise').textContent = last ? 'Ultimo rumore ' + agoText(last.startedAt) : 'Nessun rumore tra gli ultimi eventi'
   }
 
   // Un interruttore, non un pulsante che cambia etichetta: lo stato si legge
@@ -649,7 +661,7 @@ export const PAIRING_PAGE = `<!doctype html>
     const token = localStorage.getItem(STORED) || $('token').value.trim()
     const list = $('events')
     if (!token) {
-      setEmpty(list, "Serve la chiave dell'Hub")
+      setNeedsKey(list)
       return
     }
 
@@ -814,7 +826,7 @@ export const PAIRING_PAGE = `<!doctype html>
     if (existing) return existing
 
     const admin = localStorage.getItem(STORED) || $('token').value.trim()
-    if (!admin) throw new Error("Serve la chiave dell'Hub: scrivila nella scheda Dispositivi.")
+    if (!admin) throw new Error("Serve la chiave dell'Hub: scrivila in Dispositivi.")
 
     const codeRes = await fetch(BASE + '/pairing-codes', {
       method: 'POST',
@@ -1240,6 +1252,7 @@ export const PAIRING_PAGE = `<!doctype html>
       button.type = 'button'
       button.textContent = label
       button.classList.toggle('on', value === selected)
+      button.setAttribute('aria-pressed', String(value === selected))
       button.addEventListener('click', () => onPick(value))
       return button
     }))

@@ -312,8 +312,8 @@ top because it is meant for a PC (and still works on a phone). The active tab is
   button, and is where the codes are made: *Genera un codice*, the code, how long it has left and
   the steps to type it in the app.
 
-Everything that needs the admin token lives on **Dispositivi**, which asks for it once, at the
-top — the page calls it the Hub key. It is `CRYLOG_ADMIN_TOKEN`, or, if you did not set one, a
+The admin token is asked for once, on **Dispositivi**, at the top, but all three tabs use it —
+Eventi to read the log, Ascolta to pair the browser itself. The page calls it the Hub key. It is `CRYLOG_ADMIN_TOKEN`, or, if you did not set one, a
 token generated at every start and printed to the log (`docker logs crylog-hub`). Set it, or a
 restart invalidates the one you wrote down. The browser remembers it after the first time, and
 *Cambia* there replaces it.
