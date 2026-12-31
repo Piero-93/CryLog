@@ -136,14 +136,20 @@ fun ListenTab(
         // Il nome della cameretta è il titolo: è la cosa di cui parla tutta la
         // scheda. Con più Nursery Node il titolo è anche il selettore.
         val roleLabel = if (state.role == Role.NURSERY) "Nursery Node" else "Parent Node"
+        // Offline la cameretta esiste lo stesso: "Nessuna cameretta" direbbe che
+        // non ce n'è nessuna di registrata, e non è vero.
+        val title = state.nurseryName
+            ?: state.nurseries.find { it.id == state.preferredNurseryId }?.name
+            ?: state.nurseries.singleOrNull()?.name
+            ?: "Nessuna cameretta"
         AppHeader(
-            title = state.nurseryName ?: "Nessuna cameretta",
+            title = title,
             subtitle = "$roleLabel · ${state.deviceName}",
             connection = state.connection,
             titleContent = if (state.nurseries.size >= 2) {
                 {
                     NurseryTitle(
-                        title = state.nurseryName ?: "Nessuna cameretta",
+                        title = title,
                         nurseries = state.nurseries,
                         selectedId = state.preferredNurseryId,
                         onSelect = viewModel::chooseNursery,
