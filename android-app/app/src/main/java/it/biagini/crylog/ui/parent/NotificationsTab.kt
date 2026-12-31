@@ -25,15 +25,26 @@
 
 package it.biagini.crylog.ui.parent
 
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import it.biagini.crylog.core.AlertSnooze
 import it.biagini.crylog.ui.SettingSwitch
 import it.biagini.crylog.ui.SettingsCard
 import it.biagini.crylog.ui.Section
+import it.biagini.crylog.ui.ScreenTitle
 import it.biagini.crylog.ui.SnoozeCard
 import it.biagini.crylog.ui.TabPage
 
@@ -58,7 +69,7 @@ fun NotificationsTab(
     modifier: Modifier = Modifier,
 ) {
     TabPage(modifier) {
-        Text("Notifiche", style = MaterialTheme.typography.headlineSmall)
+        ScreenTitle("Notifiche")
 
         SnoozeCard(mutedUntil = mutedUntil, onSnooze = onSnooze, onResume = onResume)
 
@@ -66,17 +77,20 @@ fun NotificationsTab(
             SettingsCard {
                 SettingSwitch(
                     title = "Vibrazione",
+                    icon = Icons.Default.Vibration,
                     checked = vibrate,
                     onCheckedChange = onVibrateChange,
                 )
                 SettingSwitch(
                     title = "Lampeggio del flash",
+                    icon = Icons.Default.FlashOn,
                     description = "Utile a telefono silenzioso o a faccia in giù",
                     checked = flash,
                     onCheckedChange = onFlashChange,
                 )
                 SettingSwitch(
                     title = "Ripeti finché non lo vedo",
+                    icon = Icons.Default.Repeat,
                     description = "Ogni tre secondi finché non scarti la notifica, " +
                         "al massimo per cinque minuti",
                     checked = insist,
@@ -84,7 +98,13 @@ fun NotificationsTab(
                 )
             }
 
-            OutlinedButton(onClick = onTest) { Text("Prova l'avviso") }
+            FilledTonalButton(
+                onClick = onTest,
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+            ) {
+                Icon(Icons.Default.NotificationsActive, contentDescription = null, modifier = Modifier.size(20.dp))
+                Text("Prova l'avviso", modifier = Modifier.padding(start = 8.dp))
+            }
         }
     }
 }

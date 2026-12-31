@@ -29,11 +29,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Hearing
 import androidx.compose.material.icons.filled.HearingDisabled
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.AllInclusive
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -42,6 +48,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -267,8 +274,15 @@ private fun ListenControls(
                 // volta, le opzioni si cambiano di rado.
                 Button(
                     onClick = onStart,
-                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                    modifier = Modifier.fillMaxWidth().height(64.dp),
+                    shape = MaterialTheme.shapes.extraLarge,
                 ) {
+                    Icon(
+                        imageVector = if (wantVideo) Icons.Default.Videocam else Icons.Default.Hearing,
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp),
+                    )
+                    Spacer(Modifier.width(12.dp))
                     Text(
                         if (wantVideo) "Guarda e ascolta $nurseryName" else "Ascolta $nurseryName",
                         style = MaterialTheme.typography.titleMedium,
@@ -278,12 +292,14 @@ private fun ListenControls(
                 SettingsCard {
                     SettingSwitch(
                         title = "Anche il video",
+                        icon = Icons.Default.Videocam,
                         description = "Accende la fotocamera. Al buio si vede poco e consuma batteria.",
                         checked = wantVideo,
                         onCheckedChange = onWantVideoChange,
                     )
                     SettingSwitch(
                         title = "Poter rispondere",
+                        icon = Icons.Default.Mic,
                         description = "Aggiunge il pulsante per parlare. " +
                             "Va scelto ora, dopo serve riaprire l'ascolto.",
                         checked = wantTalkBack,
@@ -377,6 +393,7 @@ private fun ContinuousCard(enabled: Boolean, onEnabledChange: (Boolean) -> Unit)
     SettingsCard {
         SettingSwitch(
             title = "Ascolto continuo",
+            icon = Icons.Default.AllInclusive,
             description = "Tieni l'audio sempre aperto, anche a schermo spento e con l'app chiusa. " +
                 "Tieni il telefono in carica.",
             checked = enabled,
@@ -385,9 +402,15 @@ private fun ContinuousCard(enabled: Boolean, onEnabledChange: (Boolean) -> Unit)
 
         // Lo stato dell'ascolto è la cosa che conta di questa card: sta sotto
         // l'interruttore e cambia colore solo quando va male.
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium,
+            color = if (bad) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
         Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Space.Tight),
+            horizontalArrangement = Arrangement.spacedBy(Space.Item),
         ) {
             Icon(
                 imageVector = when {
@@ -396,7 +419,7 @@ private fun ContinuousCard(enabled: Boolean, onEnabledChange: (Boolean) -> Unit)
                     else -> Icons.Default.Hearing
                 },
                 contentDescription = null,
-                tint = if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (bad) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
             Text(
@@ -413,8 +436,9 @@ private fun ContinuousCard(enabled: Boolean, onEnabledChange: (Boolean) -> Unit)
                     }
                 },
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (bad) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
         }
 
         if (enabled && since != 0L) {

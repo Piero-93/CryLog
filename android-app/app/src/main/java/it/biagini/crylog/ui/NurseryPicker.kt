@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -61,12 +62,16 @@ fun NurseryPicker(
 ) {
     if (nurseries.size < 2) return
 
-    Card(modifier = modifier.fillMaxWidth()) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    ) {
         Column(
-            Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Text("Quale cameretta", style = MaterialTheme.typography.titleMedium)
+            Text("Quale cameretta", style = MaterialTheme.typography.titleSmall)
             Text(
                 "Gli avvisi e l'ascolto riguardano quella scelta. " +
                     "Funzione sperimentale: provata finora con una cameretta sola.",
@@ -79,7 +84,7 @@ fun NurseryPicker(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { onSelect(nursery.id) }
-                        .padding(vertical = 6.dp),
+                        .padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
