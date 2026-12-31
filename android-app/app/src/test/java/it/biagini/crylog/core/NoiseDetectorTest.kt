@@ -276,4 +276,27 @@ class NoiseDetectorTest {
         detector.analyze(loud, loud.size, 300)
         assertNotNull(detector.analyze(loud, loud.size, 600))
     }
+
+    private val current = DetectionSettings(thresholdDb = -35.0, minDurationMs = 500, cooldownMs = 30_000)
+
+    @Test
+    fun `le regolazioni dentro i limiti restano come sono`() {
+        val settings = DetectionSettings(-20.0, 1_000, 60_000)
+        assertEquals(settings, settings.coerced(current))
+    }
+
+    @Test
+    fun `le regolazioni fuori limiti si portano al limite dell Hub`() {
+        val low = DetectionSettings(-200.0, 1, 1).coerced(current)
+        assertEquals(DetectionSettings(-60.0, 100, 5_000), low)
+
+        val high = DetectionSettings(10.0, 1_000_000, Long.MAX_VALUE).coerced(current)
+        assertEquals(DetectionSettings(-5.0, 10_000, 3_600_000), high)
+    }
+
+    @Test
+    fun `una soglia non finita si scarta e resta quella di prima`() {
+        assertEquals(-35.0, DetectionSettings(Double.NaN, 500, 30_000).coerced(current).thresholdDb, 0.0)
+        assertEquals(-35.0, DetectionSettings(Double.POSITIVE_INFINITY, 500, 30_000).coerced(current).thresholdDb, 0.0)
+    }
 }
