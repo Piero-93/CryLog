@@ -375,3 +375,58 @@ fun NoticeCard(
 }
 
 
+
+/**
+ * Una riga fissa in cima a una scheda, che si tocca per andare a risolvere.
+ *
+ * Non ha il pulsante per scartarla, di proposito: serve per le cose che fanno
+ * perdere gli avvisi o che si dimenticano (una sospensione attiva), e una riga
+ * che si può far sparire è una riga che prima o poi si fa sparire senza
+ * risolvere. Sparisce da sola perché è il chiamante a smettere di mostrarla, quando il
+ * problema non c'è più.
+ */
+@Composable
+fun StickyNotice(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    severe: Boolean = false,
+    actionLabel: String? = null,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = if (severe) {
+            MaterialTheme.colorScheme.errorContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        contentColor = if (severe) {
+            MaterialTheme.colorScheme.onErrorContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+    ) {
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.Item),
+        ) {
+            Icon(
+                imageVector = if (severe) Icons.Default.WarningAmber else Icons.Default.Info,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+            Text(text, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            if (actionLabel != null) {
+                Text(actionLabel, style = MaterialTheme.typography.labelLarge)
+            }
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}

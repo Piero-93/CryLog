@@ -113,3 +113,13 @@ fun UpdateCard(
         )
     }
 }
+
+/**
+ * C'è un aggiornamento che l'utente può far partire da qui.
+ *
+ * Serve al puntino sulla barra: lo scaricamento e l'installazione in corso non
+ * chiedono niente, e un errore senza versione da riprovare non ha nessuna
+ * azione da offrire.
+ */
+val UpdateState.canBeInstalled: Boolean
+    get() = this is UpdateState.Available || (this is UpdateState.Failed && release != null)
