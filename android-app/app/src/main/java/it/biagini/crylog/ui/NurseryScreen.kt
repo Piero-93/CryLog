@@ -223,7 +223,10 @@ fun NurseryScreen(
                         )
                     }
 
-                    if (permissionDenied) {
+                    // Il permesso si può concedere dalle impostazioni di sistema, e
+                    // allora il launcher non risponde più: il flag resterebbe acceso
+                    // mentre il monitoraggio funziona.
+                    if (permissionDenied && !armed) {
                         Text(
                             "Senza microfono il monitoraggio non può funzionare. " +
                                 "Concedilo dalle impostazioni dell'app.",
