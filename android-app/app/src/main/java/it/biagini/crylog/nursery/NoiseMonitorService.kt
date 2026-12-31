@@ -54,7 +54,9 @@ import it.biagini.crylog.hub.HubClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 /**
  * Monitoraggio del rumore, in foreground e indipendente da tutto il resto.
@@ -69,8 +71,10 @@ class NoiseMonitorService : Service() {
     private val scope = CoroutineScope(SupervisorJob())
     private lateinit var store: DeviceStore
     private lateinit var client: HubClient
-    private lateinit var detector: NoiseDetector
-    private var audio: AudioSource? = null
+    // Scritto dal thread principale (ricarica e regolazione remota) e letto da
+    // quello della cattura audio.
+    @Volatile private lateinit var detector: NoiseDetector
+    @Volatile private var audio: AudioSource? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var transport: StreamTransport? = null
 
@@ -91,7 +95,10 @@ class NoiseMonitorService : Service() {
      * Node che sparisce e torna, con l'allarme "nessuno sta sorvegliando" che
      * ne consegue: succedeva ogni pochi secondi senza che niente fosse rotto.
      */
-    private var running = false
+    @Volatile private var running = false
+
+    /** Gli istanti in cui la cattura è caduta da sola, per [onCaptureFailed]. */
+    private val captureFailures = ArrayDeque<Long>()
 
     override fun onCreate() {
         super.onCreate()
@@ -156,11 +163,21 @@ class NoiseMonitorService : Service() {
         // possedere il permesso fotocamera per il semplice monitoraggio, e
         // Android rifiuterebbe l'avvio del servizio. Il tipo si alza soltanto
         // quando la fotocamera serve davvero.
-        startForeground(
-            NOTIFICATION_ID,
-            buildNotification(),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
-        )
+        //
+        // Senza il permesso del microfono (o con l'avvio vietato dal sistema)
+        // startForeground lancia. Con START_STICKY il servizio verrebbe
+        // riavviato e lancerebbe di nuovo, all'infinito: ci si ferma e lo si dice.
+        try {
+            startForeground(
+                NOTIFICATION_ID,
+                buildNotification(),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+            )
+        } catch (e: SecurityException) {
+            return abort("avvio in foreground rifiutato", e)
+        } catch (e: IllegalStateException) {
+            return abort("avvio in foreground vietato", e)
+        }
 
         // Le regolazioni si applicano a caldo. Fermare e riavviare il servizio
         // faceva cadere il WebSocket, e per l'Hub un Nursery Node che sparisce e
@@ -191,8 +208,41 @@ class NoiseMonitorService : Service() {
 
         detector = buildDetector()
 
+        if (!startCapture()) {
+            Log.e(TAG, "cattura audio non avviata, mi fermo")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        acquireWakeLock()
+        NoiseMonitor.setArmed(true)
+        // Ripreso il lavoro, l'avviso di sorveglianza ferma non descrive più la
+        // realtà. Qui e non in chi chiama: questo è l'unico punto che sa di
+        // essere davvero partito.
+        BootReceiver.clearNotification(this)
+
+        val url = store.hubUrl
+        val token = store.deviceToken
+        if (url != null && token != null) {
+            client.connect(url, token)
+        } else {
+            NoiseMonitor.setConnection(ConnectionState.Failed("dispositivo non accoppiato"))
+        }
+
+        // START_STICKY: se il sistema ci uccide per memoria, deve riprovare.
+        return START_STICKY
+    }
+
+    /**
+     * Apre la cattura audio e la collega al rilevatore.
+     *
+     * Separata da onStartCommand perché serve anche per ripartire dopo un
+     * errore di lettura.
+     */
+    private fun startCapture(): Boolean {
+        if (!running) return false
         var blocks = 0
-        val source = AudioSource { samples, length ->
+        val source = AudioSource(onFailure = ::onCaptureFailed) { samples, length ->
             val event = if (talkBackActive) null else detector.analyze(samples, length, System.currentTimeMillis())
             NoiseMonitor.setLevel(detector.currentLevelDb)
             // Cinque al secondo, come il grafico di qui: chi ascolta vede la
@@ -220,30 +270,73 @@ class NoiseMonitorService : Service() {
             }
         }
 
-        if (!source.start()) {
-            Log.e(TAG, "cattura audio non avviata, mi fermo")
-            stopSelf()
-            return START_NOT_STICKY
+        if (!source.start()) return false
+        // Il servizio può essere morto mentre si apriva il microfono (il retry
+        // gira su un altro thread): una cattura che nessuno fermerà più terrebbe
+        // il microfono aperto.
+        if (!running) {
+            source.stop()
+            return false
         }
-
         audio = source
-        acquireWakeLock()
-        NoiseMonitor.setArmed(true)
-        // Ripreso il lavoro, l'avviso di sorveglianza ferma non descrive più la
-        // realtà. Qui e non in chi chiama: questo è l'unico punto che sa di
-        // essere davvero partito.
-        BootReceiver.clearNotification(this)
+        // Ricontrollo dopo l'assegnazione: onDestroy può essere passato fra il
+        // controllo di sopra e qui, e avrebbe già letto `audio` come nulla.
+        if (!running) {
+            source.stop()
+            audio = null
+            return false
+        }
+        return true
+    }
 
-        val url = store.hubUrl
-        val token = store.deviceToken
-        if (url != null && token != null) {
-            client.connect(url, token)
-        } else {
-            NoiseMonitor.setConnection(ConnectionState.Failed("dispositivo non accoppiato"))
+    /**
+     * La cattura si è fermata da sola: si riprova poche volte, poi ci si ferma.
+     *
+     * Ripartire in silenzio fingendo che vada tutto bene è l'errore peggiore;
+     * fermarsi subito perché un altro programma ha tenuto il microfono per un
+     * secondo è eccessivo. Fermandosi `armed` resta acceso, quindi onDestroy
+     * avvisa che la sorveglianza è interrotta.
+     */
+    private fun onCaptureFailed() {
+        // Il contatore non si azzera al primo successo: un microfono che parte
+        // e cade a ripetizione riavvierebbe all'infinito, ognuna con il suo
+        // successo. Conta quanti guasti sono ravvicinati, in una finestra.
+        val now = System.currentTimeMillis()
+        val tooMany = synchronized(captureFailures) {
+            captureFailures.removeAll { now - it > CAPTURE_FAILURE_WINDOW_MS }
+            captureFailures.add(now)
+            captureFailures.size > CAPTURE_RETRIES
+        }
+        if (tooMany) {
+            Log.e(TAG, "cattura audio caduta troppe volte di seguito: mi fermo, onDestroy avvisa")
+            stopSelf()
+            return
         }
 
-        // START_STICKY: se il sistema ci uccide per memoria, deve riprovare.
-        return START_STICKY
+        scope.launch {
+            Log.w(TAG, "cattura audio interrotta, riprovo")
+            audio?.stop()
+            audio = null
+            var attempt = 0
+            while (attempt < CAPTURE_RETRIES) {
+                delay(CAPTURE_RETRY_DELAY_MS)
+                if (startCapture()) {
+                    Log.i(TAG, "cattura audio ripartita")
+                    return@launch
+                }
+                attempt++
+            }
+            Log.e(TAG, "cattura audio non ripartita: mi fermo, onDestroy avvisa")
+            stopSelf()
+        }
+    }
+
+    /** Ferma il servizio per un errore di avvio e avvisa, senza farsi riavviare. */
+    private fun abort(reason: String, e: Exception): Int {
+        // L'avviso lo manda onDestroy, se `armed` è acceso.
+        Log.e(TAG, "$reason, mi fermo", e)
+        stopSelf()
+        return START_NOT_STICKY
     }
 
     private fun currentDetection() = DetectionSettings(
@@ -264,15 +357,19 @@ class NoiseMonitorService : Service() {
      */
     private fun applyRemote(request: HubMessage.Configure) {
         if (!running) return
-        store.noiseThresholdDb = request.settings.thresholdDb
-        store.noiseMinDurationMs = request.settings.minDurationMs
-        store.noiseCooldownMs = request.settings.cooldownMs
+        val settings = request.settings.coerced(fallback = currentDetection())
+        if (settings != request.settings) {
+            Log.w(TAG, "regolazione di ${request.fromName} fuori limiti, corretta: ${request.settings}")
+        }
+        store.noiseThresholdDb = settings.thresholdDb
+        store.noiseMinDurationMs = settings.minDurationMs
+        store.noiseCooldownMs = settings.cooldownMs
         detector = buildDetector()
         NoiseMonitor.setRemoteChange(
-            NoiseMonitor.RemoteChange(request.settings, request.fromName, System.currentTimeMillis()),
+            NoiseMonitor.RemoteChange(settings, request.fromName, System.currentTimeMillis()),
         )
         announceDetection(changedBy = request.fromName)
-        Log.i(TAG, "rilevamento regolato da ${request.fromName}: ${request.settings}")
+        Log.i(TAG, "rilevamento regolato da ${request.fromName}: $settings")
     }
 
     private fun buildDetector(): NoiseDetector = RmsNoiseDetector(
@@ -282,6 +379,9 @@ class NoiseMonitorService : Service() {
     )
 
     override fun onDestroy() {
+        // Per prima: il retry della cattura gira sullo scope, e non deve poter
+        // riaprire il microfono mentre il servizio si smonta.
+        scope.cancel()
         running = false
         // Se `armed` è ancora acceso, nessuno ha chiesto di smettere: il
         // servizio sta morendo per conto suo, e va detto.
@@ -293,13 +393,15 @@ class NoiseMonitorService : Service() {
         audio = null
         wakeLock?.takeIf { it.isHeld }?.release()
         wakeLock = null
-        scope.launch { transport?.stop() }
+        // In modo bloccante e non in una coroutine: cancellare lo scope subito
+        // dopo ucciderebbe la chiusura prima che parta, e i Parent Node
+        // resterebbero agganciati a un Nursery Node che non c'è più.
+        runBlocking { transport?.stop() }
         transport = null
         NoiseMonitor.setArmed(false)
         // Con `armed` spento qualcuno ha chiesto di smettere, e l'Hub deve
         // saperlo: per i Parent Node e' un avviso, non un allarme.
         client.disconnect(if (store.armed) 1000 else HubProtocol.CLOSE_MONITORING_STOPPED)
-        scope.cancel()
         super.onDestroy()
     }
 
@@ -389,6 +491,9 @@ class NoiseMonitorService : Service() {
         private const val CHANNEL_ID = "monitoring"
         private const val NOTIFICATION_ID = 1
         private const val WAKE_LOCK_TAG = "crylog:monitoring"
+        private const val CAPTURE_RETRIES = 3
+        private const val CAPTURE_RETRY_DELAY_MS = 2_000L
+        private const val CAPTURE_FAILURE_WINDOW_MS = 60_000L
         const val ACTION_STOP = "it.biagini.crylog.STOP_MONITORING"
         const val ACTION_RELOAD = "it.biagini.crylog.RELOAD_SETTINGS"
 

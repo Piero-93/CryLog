@@ -42,6 +42,22 @@ export const config = {
 
   pairingCodeTtlMs: int('CRYLOG_PAIRING_TTL_MS', 10 * 60_000),
 
+  // Limiti di frequenza, per finestra di un minuto (vedi ratelimit.js).
+  // Tentativi su /pair e /pairing-codes/verify per indirizzo: un codice ha 40
+  // bit, dieci al minuto rendono l'indovinarlo impraticabile e lasciano spazio
+  // a chi sbaglia a digitare.
+  pairAttemptsPerMinute: int('CRYLOG_PAIR_ATTEMPTS_PER_MIN', 10),
+  // Richieste con un token sbagliato per indirizzo, HTTP e WebSocket insieme.
+  // Oltre il limite l'indirizzo riceve 429 finché la finestra non scade.
+  authFailuresPerMinute: int('CRYLOG_AUTH_FAILURES_PER_MIN', 20),
+  // Eventi rumore per Nursery Node: un bambino che piange ne genera uno ogni
+  // tanto (c'è un cooldown di almeno cinque secondi), trenta al minuto sono
+  // un client impazzito, e ognuno costerebbe una push a tutti i genitori.
+  noiseEventsPerMinute: int('CRYLOG_NOISE_EVENTS_PER_MIN', 30),
+  // Da attivare solo dietro un reverse proxy che aggiunge X-Forwarded-For:
+  // altrimenti l'indirizzo dei client è quello del proxy.
+  trustProxy: process.env.CRYLOG_TRUST_PROXY === '1',
+
   // L'app manda il token FCM subito dopo il welcome: un Parent Node che dopo
   // questo tempo non l'ha ancora fatto non ricevera' push ad app chiusa.
   fcmTokenGraceMs: 10_000,

@@ -70,7 +70,36 @@ data class DetectionSettings(
     val thresholdDb: Double,
     val minDurationMs: Long,
     val cooldownMs: Long,
-)
+) {
+
+    /**
+     * Le stesse regolazioni portate dentro i limiti accettati dall'Hub.
+     *
+     * Un Parent Node (o un client impazzito) può mandare qualunque numero: una
+     * soglia NaN non scatta mai, e un tempo minimo enorme fa lo stesso, quindi
+     * il Nursery Node smetterebbe di avvisare senza dirlo. Un valore non
+     * finito si scarta e resta quello che c'era in [fallback].
+     */
+    fun coerced(fallback: DetectionSettings): DetectionSettings = DetectionSettings(
+        thresholdDb = if (thresholdDb.isFinite()) {
+            thresholdDb.coerceIn(MIN_THRESHOLD_DB, MAX_THRESHOLD_DB)
+        } else {
+            fallback.thresholdDb
+        },
+        minDurationMs = minDurationMs.coerceIn(MIN_DURATION_MS, MAX_DURATION_MS),
+        cooldownMs = cooldownMs.coerceIn(MIN_COOLDOWN_MS, MAX_COOLDOWN_MS),
+    )
+
+    companion object {
+        // Gli stessi limiti di hub/src/protocol.js: se cambiano là, qui.
+        const val MIN_THRESHOLD_DB = NoiseSensitivity.MOST_SENSITIVE_DB
+        const val MAX_THRESHOLD_DB = NoiseSensitivity.LEAST_SENSITIVE_DB
+        const val MIN_DURATION_MS = 100L
+        const val MAX_DURATION_MS = 10_000L
+        const val MIN_COOLDOWN_MS = 5_000L
+        const val MAX_COOLDOWN_MS = 3_600_000L
+    }
+}
 
 /**
  * Traduce fra quello che l'utente regola e quello che il rilevatore usa.

@@ -24,15 +24,45 @@ import {
   hashSecret,
   normalizePairingCode,
 } from './pairing.js'
+import { clientIp, createRateLimits } from './ratelimit.js'
 import { ROLES } from './protocol.js'
 import { PAIRING_PAGE } from './ui.js'
 import { sendApk } from './update.js'
 
 const MAX_BODY_BYTES = 8 * 1024
 
-const send = (res, status, payload) => {
+// Intestazioni della pagina che l'Hub serve. La CSP ammette gli script e gli
+// stili inline perché la pagina è un unico documento che li porta con sé
+// (ui.js), ma niente di esterno: l'unica rete è l'Hub stesso, in fetch e in
+// WebSocket. `ws:` e `wss:` sono elencati a parte perché alcuni browser non
+// fanno coprire la WebSocket di stessa origine da 'self'. `frame-ancestors`
+// impedisce di incorniciare la pagina in un sito altrui, dove un clic
+// sovrapposto potrebbe far creare un codice di pairing.
+const PAGE_HEADERS = {
+  'content-type': 'text/html; charset=utf-8',
+  'x-content-type-options': 'nosniff',
+  'cache-control': 'no-store',
+  'content-security-policy': [
+    "default-src 'none'",
+    "script-src 'unsafe-inline'",
+    "style-src 'unsafe-inline'",
+    'img-src data:',
+    "media-src 'self' blob:",
+    "connect-src 'self' ws: wss:",
+    "frame-ancestors 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join('; '),
+}
+
+const send = (res, status, payload, headers = {}) => {
   const body = JSON.stringify(payload)
-  res.writeHead(status, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) })
+  res.writeHead(status, {
+    ...headers,
+    'content-type': 'application/json',
+    'content-length': Buffer.byteLength(body),
+    'x-content-type-options': 'nosniff',
+  })
   res.end(body)
 }
 
@@ -51,7 +81,14 @@ const readJsonBody = (req) => new Promise((resolve) => {
   req.on('end', () => {
     if (chunks.length === 0) return resolve({ ok: true, body: {} })
     try {
-      resolve({ ok: true, body: JSON.parse(Buffer.concat(chunks).toString('utf8')) })
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+      // I gestori leggono i campi con la destrutturazione: un `null`, un numero
+      // o un array li farebbero lanciare, e il client riceverebbe un 500 per un
+      // errore che è suo.
+      if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+        return resolve({ ok: false, error: 'invalid_json' })
+      }
+      resolve({ ok: true, body })
     } catch {
       resolve({ ok: false, error: 'invalid_json' })
     }
@@ -66,25 +103,56 @@ export const bearerToken = (req) => {
   return token.length > 0 ? token : null
 }
 
-export function createHttpHandler({ db, config, adminToken, registry, log, startedAt, appRelease = null, now = Date.now }) {
-  const requireDevice = (req) => {
-    const token = bearerToken(req)
-    if (!token) return null
-    return db.findDeviceByTokenHash(hashSecret(token))
+export function createHttpHandler({ db, config, adminToken, registry, log, startedAt, appRelease = null, now = Date.now, limits = createRateLimits({}, now) }) {
+  // Chi presenta un token lo presenta una volta per richiesta, ma gli
+  // endpoint chiedono "è un dispositivo?" e "è l'admin?" in sequenza: si
+  // decide una volta sola, altrimenti l'admin con il token giusto risulterebbe
+  // un fallimento al controllo del dispositivo.
+  const verdicts = new WeakMap()
+  const verdict = (req) => {
+    let result = verdicts.get(req)
+    if (!result) {
+      const token = bearerToken(req)
+      result = {
+        device: token ? db.findDeviceByTokenHash(hashSecret(token)) : null,
+        admin: token !== null && constantTimeEquals(token, adminToken),
+      }
+      // Un token valido non paga mai per i tentativi sbagliati di altri: dietro
+      // `tailscale serve` tutti i client hanno lo stesso indirizzo, e un limite
+      // che colpisse anche chi ha il token giusto lascerebbe fuori casa un
+      // attaccante e un Nursery Node insieme. Il fallimento si conta solo qui,
+      // dopo aver verificato.
+      result.limited = !!token && !result.device && !result.admin &&
+        !limits.authFailures.hit(clientIp(req, limits.trustProxy))
+      verdicts.set(req, result)
+    }
+    return result
   }
 
-  const isAdmin = (req) => {
-    const token = bearerToken(req)
-    return token !== null && constantTimeEquals(token, adminToken)
-  }
+  const requireDevice = (req) => verdict(req).device
+  const isAdmin = (req) => verdict(req).admin
+
+  const tooManyRequests = (res) => send(res, 429, { error: 'rate_limited' }, { 'retry-after': '60' })
 
   return async function handle(req, res) {
-    const url = new URL(req.url, 'http://localhost')
+    let url
+    try {
+      url = new URL(req.url, 'http://localhost')
+    } catch {
+      return send(res, 400, { error: 'bad_request' })
+    }
     const path = url.pathname
     const method = req.method
+    const ip = clientIp(req, limits.trustProxy)
+
+    // Il token si verifica sempre per primo (vedi `verdict`): 429 solo a chi ne
+    // presenta uno sbagliato oltre il limite, mai a chi ne ha uno valido.
+    if (req.headers.authorization !== undefined && verdict(req).limited) {
+      return tooManyRequests(res)
+    }
 
     if (method === 'GET' && (path === '/' || path === '/index.html')) {
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+      res.writeHead(200, PAGE_HEADERS)
       res.end(PAIRING_PAGE)
       return
     }
@@ -112,6 +180,7 @@ export function createHttpHandler({ db, config, adminToken, registry, log, start
     }
 
     if (method === 'POST' && path === '/pair') {
+      if (!limits.pairing.hit(ip)) return tooManyRequests(res)
       const parsed = await readJsonBody(req)
       if (!parsed.ok) return send(res, 400, { error: parsed.error })
 
@@ -147,10 +216,10 @@ export function createHttpHandler({ db, config, adminToken, registry, log, start
     // l'utente abbandona, l'Hub resta come prima.
     //
     // Nota: e' un oracolo, dice se un codice esiste. Lo e' gia' /pair, che pero'
-    // consuma quando indovina; qui si puo' sondare a costo zero. Su un Hub
-    // raggiungibile solo dentro la tailnet il rischio e' accettabile, ma se un
-    // giorno l'Hub finisse esposto questo endpoint andrebbe limitato.
+    // consuma quando indovina; qui si può sondare a costo zero. Per questo
+    // condivide con /pair il limite di tentativi per indirizzo.
     if (method === 'POST' && path === '/pairing-codes/verify') {
+      if (!limits.pairing.hit(ip)) return tooManyRequests(res)
       const parsed = await readJsonBody(req)
       if (!parsed.ok) return send(res, 400, { error: parsed.error })
 
@@ -193,10 +262,18 @@ export function createHttpHandler({ db, config, adminToken, registry, log, start
 
     if (method === 'DELETE' && path.startsWith('/devices/')) {
       if (!isAdmin(req)) return send(res, 401, { error: 'unauthorized' })
-      const id = decodeURIComponent(path.slice('/devices/'.length))
-      return db.deleteDevice(id)
-        ? send(res, 200, { deleted: id })
-        : send(res, 404, { error: 'not_found' })
+      let id
+      try {
+        id = decodeURIComponent(path.slice('/devices/'.length))
+      } catch {
+        return send(res, 400, { error: 'bad_request' })
+      }
+      if (!db.deleteDevice(id)) return send(res, 404, { error: 'not_found' })
+
+      // Un dispositivo revocato non deve restare collegato: il token non vale
+      // più ma il socket già aperto continuerebbe a ricevere gli allarmi.
+      for (const connection of registry.listByDevice(id)) connection.terminate()
+      return send(res, 200, { deleted: id })
     }
 
     // Cambiare ruolo senza rifare il pairing.

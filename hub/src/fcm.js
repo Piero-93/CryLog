@@ -88,6 +88,35 @@ export function loadCredentials(path) {
   return raw
 }
 
+// Senza un tetto, un Google che non risponde terrebbe appesa per sempre la
+// promise di ogni allarme: il fetch di Node non ha timeout di suo.
+const REQUEST_TIMEOUT_MS = 10_000
+
+// Pausa prima dell'unico nuovo tentativo su 429 e 5xx: abbastanza da lasciar
+// passare un singhiozzo, poco perché la push ha un ttl di cinque minuti.
+const RETRY_DELAY_MS = 1_000
+
+// Gli stati con cui FCM dice che il token del telefono non esiste più. Si
+// leggono dal corpo dell'errore e non dal solo codice HTTP: un 403 può essere
+// una service account senza permessi, e dimenticare per quello il token di un
+// Parent Node lo lascerebbe senza push anche dopo aver sistemato il progetto.
+// INVALID_ARGUMENT non c'è di proposito: può essere un messaggio malformato per
+// un nostro errore, e azzererebbe i token di tutti i genitori. Conta solo se i
+// dettagli dicono UNREGISTERED.
+const DEAD_TOKEN_STATUSES = new Set(['UNREGISTERED', 'NOT_FOUND'])
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+async function errorStatuses(res) {
+  try {
+    const { error } = await res.json()
+    const details = Array.isArray(error?.details) ? error.details.map((d) => d?.errorCode) : []
+    return [error?.status, ...details].filter(Boolean)
+  } catch {
+    return []
+  }
+}
+
 /**
  * Se le credenziali mancano il mittente resta inerte: FCM e' opzionale, e un
  * Hub senza Firebase deve funzionare comunque, solo senza notifiche in
@@ -98,17 +127,15 @@ export function createFcmSender({
   fetchImpl = fetch,
   now = Date.now,
   log = console,
+  retryDelayMs = RETRY_DELAY_MS,
 } = {}) {
   let accessToken = null
   let expiresAt = 0
+  let refreshing = null
 
   const enabled = credentials !== null
 
-  async function getAccessToken() {
-    // Un minuto di margine: un token scaduto fra la richiesta e l'uso
-    // costerebbe una notifica persa.
-    if (accessToken && now() < expiresAt - 60_000) return accessToken
-
+  async function requestAccessToken() {
     const jwt = buildJwt(credentials, Math.floor(now() / 1000))
     const res = await fetchImpl(TOKEN_URL, {
       method: 'POST',
@@ -117,6 +144,7 @@ export function createFcmSender({
         grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
         assertion: jwt,
       }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     })
 
     if (!res.ok) throw new Error(`token rifiutato: HTTP ${res.status}`)
@@ -127,6 +155,17 @@ export function createFcmSender({
     return accessToken
   }
 
+  function getAccessToken() {
+    // Un minuto di margine: un token scaduto fra la richiesta e l'uso
+    // costerebbe una notifica persa.
+    if (accessToken && now() < expiresAt - 60_000) return Promise.resolve(accessToken)
+
+    // Un allarme che parte verso tre Parent Node chiede il token tre volte nello
+    // stesso istante: con una promise condivisa il rinnovo è uno solo.
+    refreshing ??= requestAccessToken().finally(() => { refreshing = null })
+    return refreshing
+  }
+
   return {
     enabled,
 
@@ -135,27 +174,44 @@ export function createFcmSender({
       if (!enabled) return false
 
       try {
-        const token = await getAccessToken()
         const url = `https://fcm.googleapis.com/v1/projects/${credentials.project_id}/messages:send`
-
-        const res = await fetchImpl(url, {
+        const post = (token) => fetchImpl(url, {
           method: 'POST',
           headers: {
             authorization: `Bearer ${token}`,
             'content-type': 'application/json',
           },
           body: JSON.stringify(buildMessage(deviceToken, data)),
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         })
+
+        const token = await getAccessToken()
+        let res = await post(token)
+
+        if (res.status === 401) {
+          // Il token in cache è stato revocato o è scaduto prima del previsto:
+          // se ne chiede uno nuovo e si riprova una volta sola.
+          if (accessToken === token) accessToken = null
+          res = await post(await getAccessToken())
+        } else if (res.status === 429 || res.status >= 500) {
+          await sleep(retryDelayMs)
+          res = await post(token)
+        }
 
         if (res.ok) return true
 
-        // 404 e 403 significano che il token non vale piu': l'app e' stata
-        // disinstallata o ha rigenerato il token. Insistere non serve.
-        if (res.status === 404 || res.status === 403) {
-          log.warn(`token FCM non piu' valido, verra' dimenticato`)
-          return false
+        // Nemmeno il 404 basta da solo: lo dà anche un project id sbagliato, e
+        // per quello non si devono cancellare i token di tutti. Decide il corpo.
+        if (res.status !== 403 && res.status < 500 && res.status !== 401 && res.status !== 429) {
+          const statuses = await errorStatuses(res)
+          if (statuses.some((status) => DEAD_TOKEN_STATUSES.has(status))) {
+            log.warn(`token FCM rifiutato (${statuses.join(', ')}), verrà dimenticato`)
+            return false
+          }
         }
 
+        // Un 403 è quasi sempre colpa della configurazione del progetto, non
+        // del telefono: si segnala e il token resta dov'è.
         log.error(`invio FCM fallito: HTTP ${res.status}`)
         return true
       } catch (err) {

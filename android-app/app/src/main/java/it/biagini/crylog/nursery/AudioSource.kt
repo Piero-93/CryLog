@@ -38,7 +38,18 @@ import kotlin.concurrent.thread
  * dovrà leggere dagli stessi buffer invece di aprire un secondo AudioRecord,
  * perché due catture concorrenti su Android sono fragili.
  */
-class AudioSource(private val onSamples: (ShortArray, Int) -> Unit) {
+class AudioSource(
+    /**
+     * Chiamato, dal thread della cattura, se la lettura si interrompe da sola.
+     *
+     * Senza, il thread usciva in silenzio e il servizio restava "armato" con un
+     * microfono che non ascoltava più nessuno. Non viene chiamato da [stop].
+     * Da qui non si deve chiamare [stop] direttamente: aspetterebbe il thread
+     * che lo sta eseguendo.
+     */
+    private val onFailure: () -> Unit = {},
+    private val onSamples: (ShortArray, Int) -> Unit,
+) {
 
     private var record: AudioRecord? = null
     @Volatile private var running = false
@@ -64,6 +75,9 @@ class AudioSource(private val onSamples: (ShortArray, Int) -> Unit) {
         } catch (e: SecurityException) {
             Log.e(TAG, "permesso microfono mancante", e)
             return false
+        } catch (e: IllegalArgumentException) {
+            Log.e(TAG, "parametri di cattura rifiutati", e)
+            return false
         }
 
         if (audioRecord.state != AudioRecord.STATE_INITIALIZED) {
@@ -72,9 +86,23 @@ class AudioSource(private val onSamples: (ShortArray, Int) -> Unit) {
             return false
         }
 
+        // Il microfono può essere occupato da un'altra app o chiuso dal
+        // sistema: startRecording lancia, oppure non lancia e non registra.
+        try {
+            audioRecord.startRecording()
+        } catch (e: IllegalStateException) {
+            Log.e(TAG, "avvio della cattura fallito", e)
+            audioRecord.release()
+            return false
+        }
+        if (audioRecord.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+            Log.e(TAG, "il microfono non è stato concesso")
+            audioRecord.release()
+            return false
+        }
+
         record = audioRecord
         running = true
-        audioRecord.startRecording()
 
         worker = thread(name = "crylog-audio", isDaemon = true) {
             val buffer = ShortArray(BLOCK_SAMPLES)
@@ -84,6 +112,12 @@ class AudioSource(private val onSamples: (ShortArray, Int) -> Unit) {
                     onSamples(buffer, read)
                 } else if (read < 0) {
                     Log.e(TAG, "lettura fallita: $read")
+                    // Se `running` è già falso qualcuno ha chiamato stop() e
+                    // questo errore è solo la cattura che si chiude.
+                    if (running) {
+                        running = false
+                        onFailure()
+                    }
                     break
                 }
             }

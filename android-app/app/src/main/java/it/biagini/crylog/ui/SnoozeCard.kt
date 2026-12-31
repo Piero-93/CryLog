@@ -30,9 +30,17 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.Snooze
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,6 +55,37 @@ import it.biagini.crylog.core.AlertSnooze
 import kotlinx.coroutines.delay
 import java.text.DateFormat
 import java.util.Date
+
+/**
+ * L'ora corrente, che si rinfresca da sola alla scadenza della sospensione.
+ *
+ * Chi mostra lo stato "sospeso" (la card qui sotto e la riga in cima alla
+ * prima scheda) torna da solo allo stato normale alla scadenza, senza
+ * polling: un solo risveglio, all'ora giusta.
+ */
+@Composable
+private fun rememberNow(mutedUntil: Long): Long {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(mutedUntil) {
+        now = System.currentTimeMillis()
+        val remaining = mutedUntil - now
+        if (remaining > 0) {
+            // Il secondo in più copre il ritardo fra l'orologio dei ritardi e
+            // quello del telefono: senza, la card potrebbe restare "sospesa".
+            delay(remaining + 1_000)
+            now = System.currentTimeMillis()
+        }
+    }
+    return now
+}
+
+/** Vero finché la sospensione degli avvisi è attiva. */
+@Composable
+fun rememberIsMuted(mutedUntil: Long): Boolean = AlertSnooze.isMuted(mutedUntil, rememberNow(mutedUntil))
+
+/** L'ora di fine sospensione, scritta come la scrive il telefono. */
+fun formatMutedUntil(mutedUntil: Long): String =
+    DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(mutedUntil))
 
 /**
  * Sospende gli avvisi di rumore di questo Parent Node, per un tempo.
@@ -64,28 +103,16 @@ fun SnoozeCard(
     onResume: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // La card torna da sola allo stato normale alla scadenza, senza polling:
-    // un solo risveglio, all'ora giusta.
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(mutedUntil) {
-        now = System.currentTimeMillis()
-        val remaining = mutedUntil - now
-        if (remaining > 0) {
-            // Il secondo in più copre il ritardo fra l'orologio dei ritardi e
-            // quello del telefono: senza, la card potrebbe restare "sospesa".
-            delay(remaining + 1_000)
-            now = System.currentTimeMillis()
-        }
-    }
+    val now = rememberNow(mutedUntil)
 
     if (AlertSnooze.isMuted(mutedUntil, now)) {
-        val until = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(mutedUntil))
+        val until = formatMutedUntil(mutedUntil)
         NoticeCard(
             text = "Avvisi di rumore sospesi fino alle $until. " +
                 "Il Nursery Node fermato o sparito ti avvisa comunque.",
             modifier = modifier,
         ) {
-            OutlinedButton(onClick = onResume) { Text("Riattiva") }
+            FilledTonalButton(onClick = onResume) { Text("Riattiva") }
         }
         return
     }
@@ -93,10 +120,20 @@ fun SnoozeCard(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(Space.Item)) {
-            Text("Non ricevere gli avvisi di rumore per", style = MaterialTheme.typography.bodyMedium)
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(Space.Item)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.Item),
+            ) {
+                IconBadge(
+                    icon = Icons.Default.NotificationsOff,
+                    container = MaterialTheme.colorScheme.secondaryContainer,
+                    content = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+                Text("Non ricevere gli avvisi di rumore per", style = MaterialTheme.typography.titleSmall)
+            }
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(Space.Tight),
                 verticalArrangement = Arrangement.spacedBy(Space.Tight),
@@ -106,6 +143,13 @@ fun SnoozeCard(
                         selected = false,
                         onClick = { onSnooze(option) },
                         label = { Text(option.label) },
+                        leadingIcon = {
+                            Icon(Icons.Default.Snooze, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize))
+                        },
+                        border = null,
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        ),
                     )
                 }
             }

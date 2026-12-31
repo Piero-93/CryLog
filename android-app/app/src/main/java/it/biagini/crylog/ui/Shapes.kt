@@ -29,17 +29,28 @@ import androidx.compose.material3.Shapes
 import androidx.compose.ui.unit.dp
 
 /**
- * La scala delle forme.
+ * La scala delle forme, una sola per tutta l'app.
  *
- * Prima ogni componente sceglieva il proprio raggio a mano — 8 nelle caselle del
- * codice, 8 nel grafico, 12 nella testata, 20 nell'icona grande — e non c'era
- * modo di dire quale fosse quello giusto. Adesso il raggio dipende da quanto è
- * grande la cosa: più è grande, più è morbida.
+ * Prima ogni componente sceglieva il proprio raggio a mano e ne uscivano
+ * cinque diversi sulla stessa schermata. Adesso i raggi sono tre e dipendono
+ * da cosa è la cosa: i controlli piccoli (chip, campi, segmenti, il grafico)
+ * 14dp, le card e i gruppi 24dp, e le azioni principali e le pillole di stato
+ * sono a pillola; le icone nei badge sono cerchi.
+ *
+ * Le cinque taglie di Material puntano tutte a uno di quei due valori, perché
+ * un componente di libreria che prende `extraLarge` o `medium` per conto suo
+ * non possa tirare fuori un raggio fuori scala.
  */
+val ControlRadius = 14.dp
+val CardRadius = 24.dp
+
+/** Pulsanti d'azione principali e pillole di stato. */
+val PillShape = RoundedCornerShape(percent = 50)
+
 val CryLogShapes = Shapes(
-    extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
-    extraLarge = RoundedCornerShape(28.dp),
+    extraSmall = RoundedCornerShape(ControlRadius),
+    small = RoundedCornerShape(ControlRadius),
+    medium = RoundedCornerShape(ControlRadius),
+    large = RoundedCornerShape(CardRadius),
+    extraLarge = RoundedCornerShape(CardRadius),
 )

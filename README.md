@@ -89,19 +89,28 @@ you can read with `sqlite3`.
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="screenshots/nursery.jpg" alt="Nursery Node, armed and being listened to"></td>
-    <td width="50%" valign="top"><img src="screenshots/parent.jpg" alt="Parent Node, listening, with the event log"></td>
+    <td width="33%" valign="top"><img src="screenshots/nursery.jpg" alt="Nursery Node, monitoring"></td>
+    <td width="33%" valign="top"><img src="screenshots/parent.jpg" alt="Parent Node, listening"></td>
+    <td width="33%" valign="top"><img src="screenshots/events.jpg" alt="Parent Node, event log"></td>
   </tr>
   <tr>
     <td valign="top"><strong>Nursery Node.</strong> The last 30 seconds of level, the threshold as a
-    dashed line, and each detected event marked on it — so a sensitivity that is wrong is visible
-    rather than guessed at. Detection is tuned in the words a tired parent has at 3 a.m.: lower it
-    if there are false alarms, raise it if the child is not heard.</td>
-    <td valign="top"><strong>Parent Node.</strong> Live audio from the nursery with the measured
-    level, continuous listening as one switch, and an event log that records the nursery going
-    offline and coming back — not only the crying.</td>
+    dashed line and a meter: a sensitivity that is wrong is visible rather than guessed at.
+    Detection is tuned in the words a tired parent has at 3 a.m.</td>
+    <td valign="top"><strong>Parent Node, listening.</strong> The same chart stays on screen while
+    you listen, with the threshold, and one button to stop.</td>
+    <td valign="top"><strong>Events.</strong> The noises, and also the nursery going offline and
+    coming back: not only the crying.</td>
   </tr>
 </table>
+
+The screenshots come from an emulator with no microphone, so the level chart is flat. The Parent
+Node has four tabs (Listen, Notifications, Events, Settings) and the Nursery Node two
+(Monitoring, Settings); the Settings are the same for both.
+
+The Hub also serves a Parent Node in the browser, on the same address:
+
+<img src="screenshots/hub.jpg" alt="The Parent Node page served by the Hub" width="720">
 
 The interface is in Italian. See [Known limitations](#known-limitations).
 
@@ -274,6 +283,20 @@ tailscale serve --bg --set-path=/crylog 8080
 
 Traefik needs its `StripPrefix` middleware; without it the Hub answers 404 to everything.
 
+`CRYLOG_TRUST_PROXY=1` tells the Hub to take the client address for its rate limits from the last
+`X-Forwarded-For` value, the one the proxy adds. The provided `docker-compose.yml` sets it, since the
+Hub sits behind the Tailscale sidecar. Two cautions. With **two proxies in a chain** the last value is
+the inner proxy, so every client looks the same again: the limits still work, they are just shared.
+With **no proxy in front** leave it unset, because then the header is written by the client and can be
+forged to dodge the limit; a forged address can never lock out someone with a valid token, since
+valid tokens are exempt from the wrong-token limit.
+
+One more thing about the provided compose file: the sidecar publishes port `30050` on the LAN, and
+a client that reaches the Hub there directly writes its own `X-Forwarded-For`. With
+`CRYLOG_TRUST_PROXY=1` that lets someone on the home network dodge the `/pair` attempt limit by
+changing the header. Valid tokens stay exempt from the wrong-token limit, so nobody who is paired
+is locked out.
+
 Three things sink this setup, always the same three:
 
 - **The redirect from `/crylog` to `/crylog/` is not decoration.** Without the trailing slash the
@@ -285,10 +308,24 @@ Three things sink this setup, always the same three:
 
 ### Pairing a device
 
-Open the Hub's URL in the phone's browser: `/` serves a small page that creates a pairing code.
-It asks for the admin token — which is `CRYLOG_ADMIN_TOKEN`, or, if you did not set one, a token
-generated at every start and printed to the log (`docker logs crylog-hub`). Set it, or a restart
-invalidates the one you wrote down. The browser remembers it after the first time.
+Open the Hub's URL in a browser: `/` serves a page with the same three tabs as the app, along the
+top because it is meant for a PC (and still works on a phone). The active tab is in the address
+(`#ascolta`, `#eventi`, `#dispositivi`), so a reload or a link lands where you were.
+
+- **Ascolta** is a Parent Node in the browser: the chosen room and its state, the last 30 seconds
+  of level with the threshold, the listen button, a switch for browser notifications (they only
+  fire while the tab is open), and the Nursery Node's detection settings in a section that folds
+  away. With more than one Nursery Node a selector appears, marked as experimental.
+- **Eventi** is the event log.
+- **Dispositivi** lists the paired devices with their role, online or offline, and a remove
+  button, and is where the codes are made: *Genera un codice*, the code, how long it has left and
+  the steps to type it in the app.
+
+The admin token is asked for once, on **Dispositivi**, at the top, but all three tabs use it —
+Eventi to read the log, Ascolta to pair the browser itself. The page calls it the Hub key. It is `CRYLOG_ADMIN_TOKEN`, or, if you did not set one, a
+token generated at every start and printed to the log (`docker logs crylog-hub`). Set it, or a
+restart invalidates the one you wrote down. The browser remembers it after the first time, and
+*Cambia* there replaces it.
 
 Then, in the app: pick a role, type the code. Codes are single use, expire after ten minutes, and
 use a Crockford base32 alphabet — no I, L, O or U — so they can be read aloud without ambiguity.
@@ -347,9 +384,16 @@ running Android 10.
 
 After that first install, the app updates itself. The Hub image carries the APK of its own release, and
 when you open the app it asks the Hub whether that APK is newer than the installed one. If it is, a
-card offers **Download and install**: the phone fetches the file from the Hub only, checks its size and
+card in **Settings** (the bar's last tab, with a dot on it while an update waits) offers **Download and
+install**: the phone fetches the file from the Hub only, checks its size and
 hash, and hands it to Android, which asks you to confirm. So the order is: update the Hub, then the
 phones. The first time, Android asks for the *Install unknown apps* permission for CryLog.
+
+The app is organised in tabs along the bottom. The Parent Node has **Listen** (the nursery, its state and
+the listening controls), **Notifications** (snooze and how to be alerted), **Events** and **Settings**.
+The Nursery Node has **Monitoring** and **Settings**; switching tab never touches the monitoring, which
+lives in the foreground service. Settings is the same screen on both: what to fix so alerts are not lost,
+the installed version and the update, **Change role** and **Unpair**.
 
 To build it yourself: open `android-app/` in Android Studio, or
 
@@ -381,8 +425,14 @@ Everything is an environment variable; there is no configuration file.
 | `CRYLOG_OFFLINE_AFTER_MS` | `90000` | silence after which a Nursery Node is declared offline. Three missed beats: a false alarm at night costs more than a few seconds of delay |
 | `CRYLOG_WATCHDOG_TICK_MS` | `15000` | how often the watchdog looks |
 | `CRYLOG_PAIRING_TTL_MS` | `600000` | pairing code lifetime |
+| `CRYLOG_PAIR_ATTEMPTS_PER_MIN` | `10` | attempts on `/pair` and `/pairing-codes/verify` per address per minute, shared between the two; past it the Hub answers 429 |
+| `CRYLOG_AUTH_FAILURES_PER_MIN` | `20` | requests with a wrong token per address per minute, HTTP and WebSocket together; past it that address gets 429 until the minute is over. Only wrong tokens are counted and refused: a valid device or admin token never gets a 429 from this limit, because behind a proxy a whole household shares one address |
+| `CRYLOG_NOISE_EVENTS_PER_MIN` | `30` | noise events per Nursery Node per minute; the rest are dropped |
+| `CRYLOG_TRUST_PROXY` | unset (`1` in the provided `docker-compose.yml`) | set to `1` behind a reverse proxy that adds `X-Forwarded-For`, so the limits count real clients and not the proxy. See the note under the reverse proxy section |
 | `CRYLOG_FCM_CREDENTIALS` | unset | path to the Firebase service account. Absent means no push, and the Hub says so |
 | `CRYLOG_VERSION` | `dev` | what `/health` reports as its version |
+
+The rate limits are counted in memory over a fixed one-minute window, so a restart clears them.
 
 Any of the numeric ones refuses to start on a value that is not a positive number, rather than
 silently falling back to a default you did not choose.
@@ -394,13 +444,13 @@ token, as marked.
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| `GET` | `/` | none | the browser pairing page (which then asks for the admin token) |
+| `GET` | `/` | none | the browser page: listen, events, devices and pairing codes (it asks for the admin token once, on its Dispositivi tab) |
 | `GET` | `/health` | none | status, version, uptime, open connections |
 | `POST` | `/pairing-codes` | admin **or** any paired device | creates a single-use code |
 | `POST` | `/pairing-codes/verify` | none | says whether a code is valid **without consuming it**, so a typo is caught where it is typed |
 | `POST` | `/pair` | the code itself | redeems it: returns `deviceId` and the device token |
 | `GET` | `/devices` | device or admin | the registry, with online status |
-| `DELETE` | `/devices/{id}` | admin | unpairs a device |
+| `DELETE` | `/devices/{id}` | admin | unpairs a device and closes its open connections |
 | `POST` | `/device/role` | device | changes role and name without re-pairing |
 | `GET` | `/app/latest` | device | the APK this image carries: `version`, `versionCode`, `size`, `sha256`; 404 if it has none |
 | `GET` | `/app/crylog.apk` | device | the file itself |
@@ -412,7 +462,7 @@ Over the WebSocket, from a device:
 | Message | Payload |
 |---|---|
 | `heartbeat` | — |
-| `noise` | `startedAt`, optional `endedAt`, optional `peakDb` |
+| `noise` | `startedAt`, optional `endedAt`, optional `peakDb`. An `endedAt` before `startedAt` (a clock step in the middle of an event) is clamped to `startedAt`, and the Hub logs a warning. Times more than a day away from the Hub's clock do not lose the alert: it goes out with the Hub's own time, and the Hub logs a warning |
 | `signal` | `to`, `payload` — WebRTC offer, answer or ICE candidate, opaque to the Hub |
 | `fcm-token` | `token` |
 | `detection` | Nursery Node only: `thresholdDb` (−60 to −5), `minDurationMs` (100–10000), `cooldownMs` (5000–3600000), optional `changedBy` |
@@ -489,8 +539,8 @@ The short version:
    connection, the nursery itself — ends in a noise the parent will hear, not in a blank screen.
 5. **`/pairing-codes/verify` is deliberately an oracle.** It tells anyone whether a code exists.
    `/pair` already does, but consumes the code when it guesses right; this one can be probed for
-   free. On a Hub reachable only inside the tailnet that is an acceptable trade for catching a typo
-   where it is typed. If the Hub were ever exposed, this endpoint would need a rate limit.
+   free. It shares a per-address attempt limit with `/pair` (`CRYLOG_PAIR_ATTEMPTS_PER_MIN`), which
+   makes guessing impractical, but the Hub is still meant to be reachable only inside the tailnet.
 6. **Streaming sits behind a transport interface.** WebRTC is the only implementation, and the
    interface exists so that the alerting path never has to know which one it is.
 
