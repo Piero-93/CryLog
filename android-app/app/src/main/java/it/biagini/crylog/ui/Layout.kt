@@ -503,7 +503,7 @@ fun NoticeCard(
         color = if (severe) {
             MaterialTheme.colorScheme.errorContainer
         } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
+            MaterialTheme.colorScheme.surfaceContainer
         },
         contentColor = if (severe) {
             MaterialTheme.colorScheme.onErrorContainer
@@ -551,7 +551,7 @@ fun StickyNotice(
         color = if (severe) {
             MaterialTheme.colorScheme.errorContainer
         } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
+            MaterialTheme.colorScheme.surfaceContainer
         },
         contentColor = if (severe) {
             MaterialTheme.colorScheme.onErrorContainer

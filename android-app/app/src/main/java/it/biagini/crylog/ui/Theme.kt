@@ -101,7 +101,7 @@ private val DarkColors = darkColorScheme(
 
     secondary = Color(0xFFCFC4B8),
     onSecondary = Color(0xFF2E2720),
-    secondaryContainer = Color(0xFF30343F),
+    secondaryContainer = Color(0xFF3A3F4D),
     onSecondaryContainer = Color(0xFFE0DAD4),
 
     tertiary = Color(0xFF8FD1A0),
