@@ -32,6 +32,8 @@ import it.biagini.crylog.core.AlertSnooze
 import it.biagini.crylog.core.ConnectionState
 import it.biagini.crylog.core.UpdateState
 import it.biagini.crylog.core.DetectionSettings
+import it.biagini.crylog.core.EventLog
+import it.biagini.crylog.core.SignalFailure
 import it.biagini.crylog.core.HubMessage
 import it.biagini.crylog.core.HubProtocol
 import it.biagini.crylog.core.NurseryChoice
@@ -46,9 +48,8 @@ import it.biagini.crylog.hub.HubClient
 import it.biagini.crylog.nursery.BootReceiver
 import it.biagini.crylog.nursery.NoiseMonitor
 import it.biagini.crylog.nursery.NoiseMonitorService
+import it.biagini.crylog.hub.AppUpdateController
 import it.biagini.crylog.hub.AppUpdater
-import it.biagini.crylog.hub.InstallOutcome
-import it.biagini.crylog.hub.InstallResultReceiver
 import it.biagini.crylog.parent.AlertNotifier
 import it.biagini.crylog.parent.Alerter
 import it.biagini.crylog.parent.ContinuousListening
@@ -286,7 +287,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         _uiState.update { current ->
             if (current !is UiState.Session) return@update current
-            current.copy(events = (listOf(message) + current.events).take(MAX_EVENTS))
+            current.copy(events = EventLog.prepend(current.events, message))
         }
     }
 
@@ -538,11 +539,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 Log.w(TAG, "signaling non consegnato: ${message.reason}")
                 // Fermarsi e basta riportava allo stato iniziale senza una
                 // parola, e sembrava che il tocco non fosse arrivato.
-                val why = when (message.reason) {
-                    "offline" -> "Il Nursery Node non è collegato"
-                    "unknown_device" -> "Il Nursery Node non risulta più accoppiato"
-                    else -> "Il Nursery Node non è raggiungibile"
-                }
+                val why = SignalFailure.describe(message.reason)
                 viewModelScope.launch { transport?.fail(why) }
             }
 
@@ -617,11 +614,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 .onSuccess { history ->
                     _uiState.update { current ->
                         if (current !is UiState.Session) return@update current
-                        val liveIds = current.events.mapNotNull { (it as? HubMessage.Noise)?.id }.toSet()
-                        current.copy(
-                            events = (current.events + history.filter { it.id !in liveIds })
-                                .take(MAX_EVENTS),
-                        )
+                        current.copy(events = EventLog.merge(current.events, history))
                     }
                 }
                 .onFailure { Log.w(TAG, "cronologia non caricata: ${it.message}") }
@@ -777,114 +770,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- Aggiornamento dell'app ---
 
-    private val updater = AppUpdater(application)
-    private val _update = MutableStateFlow<UpdateState>(UpdateState.None)
+    private val updates = AppUpdateController(viewModelScope, store, client, AppUpdater(application))
 
     /** Se l'Hub offre una versione più nuova, e a che punto è l'installazione. */
-    val update: StateFlow<UpdateState> = _update.asStateFlow()
+    val update: StateFlow<UpdateState> = updates.state
 
-    init {
-        // Un'installazione riuscita termina il processo prima di poter pulire.
-        updater.cleanup()
+    fun checkForUpdate() = updates.checkForUpdate()
 
-        viewModelScope.launch {
-            InstallResultReceiver.outcomes.collect { outcome ->
-                val release = when (val current = _update.value) {
-                    is UpdateState.Installing -> current.release
-                    is UpdateState.Failed -> current.release
-                    else -> return@collect
-                }
-                updater.cleanup()
-                _update.value = when (outcome) {
-                    // L'utente ha cambiato idea: la card resta, non è un errore.
-                    InstallOutcome.Cancelled -> release?.let { UpdateState.Available(it) } ?: UpdateState.None
-                    is InstallOutcome.Failed -> UpdateState.Failed(release, outcome.message)
-                }
-            }
-        }
-    }
-
-    /**
-     * Chiede all'Hub se ha un APK più nuovo di questo.
-     *
-     * Parte all'apertura dell'app e non blocca nulla: un Hub che non risponde,
-     * o che non porta nessun APK, non deve farsi notare. Non c'è un limite di
-     * frequenza: è una richiesta di poche righe al proprio Hub, e un limite
-     * nascondeva la card per minuti proprio dopo aver aggiornato l'Hub.
-     */
-    fun checkForUpdate() {
-        val url = store.hubUrl ?: return
-        val token = store.deviceToken ?: return
-        if (!store.isPaired) return
-        // Non si disturba un download o un'installazione in corso.
-        if (_update.value !is UpdateState.None) return
-
-        viewModelScope.launch {
-            client.latestApp(url, token)
-                .onSuccess { release ->
-                    if (release != null && release.isNewerThan(updater.installedVersionCode) &&
-                        _update.value is UpdateState.None
-                    ) {
-                        _update.value = UpdateState.Available(release)
-                    }
-                }
-                .onFailure { Log.d(TAG, "controllo aggiornamenti: ${it.message}") }
-        }
-    }
-
-    /** Scarica l'APK, lo controlla e lo consegna al sistema. */
-    fun installUpdate() {
-        val release = when (val current = _update.value) {
-            is UpdateState.Available -> current.release
-            is UpdateState.Failed -> current.release ?: return
-            else -> return
-        }
-        val url = store.hubUrl ?: return
-        val token = store.deviceToken ?: return
-
-        if (!updater.canInstall()) {
-            _update.value = UpdateState.Failed(
-                release,
-                "Per installare serve il permesso «Installa app sconosciute» per CryLog. " +
-                    "Concedilo e tocca di nuovo.",
-            )
-            updater.openInstallPermissionSettings()
-            return
-        }
-
-        viewModelScope.launch {
-            _update.value = UpdateState.Downloading(release, 0)
-            val file = updater.prepare()
-
-            var lastPercent = 0
-            val downloaded = client.downloadApp(url, token, file) { received ->
-                val percent = (received * 100 / release.size).toInt().coerceIn(0, 100)
-                if (percent != lastPercent) {
-                    lastPercent = percent
-                    _update.value = UpdateState.Downloading(release, percent)
-                }
-            }
-            if (downloaded.isFailure) {
-                updater.cleanup()
-                _update.value = UpdateState.Failed(release, "Download non riuscito: ${downloaded.exceptionOrNull()?.message}.")
-                return@launch
-            }
-
-            val problem = updater.verify(release)
-            if (problem != null) {
-                updater.cleanup()
-                _update.value = UpdateState.Failed(release, problem)
-                return@launch
-            }
-
-            _update.value = UpdateState.Installing(release)
-            runCatching { updater.install() }.onFailure {
-                Log.e(TAG, "installazione non avviata", it)
-                updater.cleanup()
-                _update.value = UpdateState.Failed(release, "Non riesco ad avviare l'installazione: ${it.message}.")
-            }
-        }
-    }
+    fun installUpdate() = updates.installUpdate()
 
     fun connect() {
         val url = store.hubUrl ?: return
@@ -1006,8 +899,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private companion object {
         /** Errori dell'Hub che riguardano il codice, non il ruolo. */
         val CODE_ERRORS = setOf("unknown_code", "already_used", "expired", "invalid_code_format")
-
-        const val MAX_EVENTS = 50
 
         /** Il tempo perche' la chiusura "fermato a mano" arrivi all'Hub prima del cambio di ruolo. */
         const val STOP_ANNOUNCE_MS = 1_500L
