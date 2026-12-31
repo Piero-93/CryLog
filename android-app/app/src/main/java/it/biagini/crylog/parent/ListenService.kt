@@ -100,6 +100,25 @@ class ListenService : Service() {
      */
     private var alarmSilenced = false
 
+    /**
+     * Se l'audio sta uscendo dall'altoparlante.
+     *
+     * Lo spegne la perdita del focus audio. Il watchdog lo consulta per non
+     * scrivere "in ascolto" o "sto riprovando" sopra lo stato di pausa, che è
+     * l'unica cosa vera finché un'altra app tiene l'audio.
+     */
+    @Volatile private var playbackEnabled = true
+
+    /**
+     * Il focus è stato perso per sempre, non in prestito.
+     *
+     * Per una perdita temporanea Android avvisa quando lo restituisce; per
+     * quella definitiva non avvisa mai, e senza un nuovo tentativo l'ascolto
+     * resterebbe muto per tutta la notte.
+     */
+    @Volatile private var focusLostForGood = false
+    @Volatile private var nextFocusRetryAt = 0L
+
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     private var startedAt = 0L
@@ -193,6 +212,16 @@ class ListenService : Service() {
             return START_STICKY
         }
 
+        // Prima di qualunque controllo: chi ci ha avviato con
+        // startForegroundService() ha cinque secondi per vedere una chiamata a
+        // startForeground(), e fermarsi senza farla è un'eccezione di sistema
+        // anche quando fermarsi è la cosa giusta.
+        startForeground(
+            NOTIFICATION_ID,
+            buildNotification(),
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+        )
+
         val url = store.hubUrl
         val token = store.deviceToken
         if (url == null || token == null) {
@@ -206,12 +235,6 @@ class ListenService : Service() {
         startedAt = System.currentTimeMillis()
         ContinuousListening.setActive(true, startedAt)
         ContinuousListening.setHealth(ContinuousListening.Health.STARTING)
-
-        startForeground(
-            NOTIFICATION_ID,
-            buildNotification(),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
-        )
 
         acquireWakeLock()
         requestAudioFocus()
@@ -259,6 +282,8 @@ class ListenService : Service() {
             val now = System.currentTimeMillis()
             val peer = nurseryId
 
+            retryAudioFocus(now)
+
             if (peer == null || client.state.value !is ConnectionState.Connected) {
                 // Senza Hub, o senza Nursery, non c'è nessuno a cui chiedere la
                 // sessione. Non è un guasto dello stream: qui si aspetta.
@@ -288,7 +313,7 @@ class ListenService : Service() {
             if (silentSince == 0L) silentSince = now
             val silentFor = now - silentSince
 
-            ContinuousListening.setHealth(
+            reportHealth(
                 when {
                     silentFor >= ALARM_AFTER_MS -> ContinuousListening.Health.LOST
                     everFlowed -> ContinuousListening.Health.RECOVERING
@@ -329,8 +354,13 @@ class ListenService : Service() {
         // L'audio è tornato: il prossimo guasto deve poter suonare di nuovo.
         alarmSilenced = false
         stopAlarm()
-        ContinuousListening.setHealth(ContinuousListening.Health.LISTENING)
+        reportHealth(ContinuousListening.Health.LISTENING)
         updateNotification()
+    }
+
+    /** Lo stato di pausa non si sovrascrive: vedi [playbackEnabled]. */
+    private fun reportHealth(health: ContinuousListening.Health) {
+        if (playbackEnabled) ContinuousListening.setHealth(health)
     }
 
     /**
@@ -497,12 +527,21 @@ class ListenService : Service() {
             .setWillPauseWhenDucked(true)
             .setOnAudioFocusChangeListener { change ->
                 when (change) {
-                    AudioManager.AUDIOFOCUS_GAIN -> setPlayback(true)
+                    AudioManager.AUDIOFOCUS_GAIN -> {
+                        focusLostForGood = false
+                        setPlayback(true)
+                    }
 
                     // Anche la perdita definitiva silenzia soltanto. Chiudere
                     // l'ascolto perche un'altra app ha preso l'audio lascerebbe
-                    // un genitore convinto di stare sorvegliando.
-                    AudioManager.AUDIOFOCUS_LOSS,
+                    // un genitore convinto di stare sorvegliando. Ma questa
+                    // non viene restituita da sola: il watchdog la richiede.
+                    AudioManager.AUDIOFOCUS_LOSS -> {
+                        focusLostForGood = true
+                        nextFocusRetryAt = System.currentTimeMillis() + FOCUS_RETRY_MS
+                        setPlayback(false)
+                    }
+
                     AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
                     AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK,
                     -> setPlayback(false)
@@ -515,11 +554,34 @@ class ListenService : Service() {
     }
 
     private fun setPlayback(enabled: Boolean) {
+        playbackEnabled = enabled
         scope.launch { transport?.setPlaybackEnabled(enabled) }
         ContinuousListening.setHealth(
             if (enabled) ContinuousListening.Health.LISTENING else ContinuousListening.Health.PAUSED,
         )
         updateNotification()
+    }
+
+    /**
+     * Dopo una perdita definitiva ridomanda il focus, a intervalli.
+     *
+     * Un baby monitor che tace perché un'app di musica ha preso l'audio e poi
+     * non lo ha restituito è peggio di uno spento. Se il sistema rifiuta (una
+     * telefonata in corso) si riprova al giro successivo.
+     */
+    private fun retryAudioFocus(now: Long) {
+        // Scelta di prodotto: riprendersi l'audio ogni 30 secondi, anche a
+        // un'app di musica che lo ha preso, perché qui il silenzio costa più
+        // di una canzone interrotta.
+        if (!focusLostForGood || now < nextFocusRetryAt) return
+        nextFocusRetryAt = now + FOCUS_RETRY_MS
+        val request = focusRequest ?: return
+        val result = getSystemService(AudioManager::class.java).requestAudioFocus(request)
+        if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            Log.i(TAG, "focus audio riottenuto dopo una perdita definitiva")
+            focusLostForGood = false
+            setPlayback(true)
+        }
     }
 
     private fun abandonAudioFocus() {
@@ -680,6 +742,9 @@ class ListenService : Service() {
          * timer che non sa nulla di ICE.
          */
         private const val ESTABLISH_TIMEOUT_MS = 20_000L
+
+        /** Ogni quanto si ridomanda il focus audio perso per sempre. */
+        private const val FOCUS_RETRY_MS = 30_000L
 
         private const val FIRST_RETRY_MS = 2_000L
         private const val MAX_RETRY_MS = 30_000L

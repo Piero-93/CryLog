@@ -63,6 +63,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import java.time.ZoneId
 import it.biagini.crylog.parent.AlertState
 
@@ -944,7 +945,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             // l'Hub a cambiare il ruolo, chiuderebbe di colpo la sua connessione e
             // i Parent Node riceverebbero l'allarme di Nursery sparito invece
             // dell'avviso calmo di un monitoraggio fermato a mano.
-            if (store.role == Role.NURSERY && store.armed) {
+            val wasArmed = store.role == Role.NURSERY && store.armed
+            if (wasArmed) {
                 disarm()
                 delay(STOP_ANNOUNCE_MS)
             }
@@ -964,6 +966,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 .onFailure { failure ->
                     Log.e(TAG, "cambio ruolo fallito: ${failure.message}")
+                    // Il ruolo non è cambiato, quindi la sorveglianza deve
+                    // continuare: lasciarla ferma per un errore di rete
+                    // sarebbe una cameretta senza nessuno in ascolto.
+                    if (wasArmed) arm()
                     _uiState.value = UiState.ChangingRole(
                         role,
                         name,
@@ -985,6 +991,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        // In modo bloccante: viewModelScope è già cancellato, e una coroutine
+        // lanciata qui non partirebbe mai. Lo Stop deve uscire prima che la
+        // connessione all'Hub si chiuda, o il Nursery Node resterebbe a
+        // trasmettere verso un Parent Node che non c'è più.
+        //
+        // Solo se c'è qualcosa da fermare: stop() azzera StreamLevel e
+        // DetectorLevel, che sono globali e li legge anche ListenService.
+        if (transport?.state?.value !is TransportState.Idle) runBlocking { transport?.stop() }
         client.disconnect()
         super.onCleared()
     }
