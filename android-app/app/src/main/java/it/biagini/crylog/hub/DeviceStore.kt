@@ -25,6 +25,7 @@
 package it.biagini.crylog.hub
 
 import android.content.Context
+import it.biagini.crylog.core.AlertSnooze
 import it.biagini.crylog.core.RmsNoiseDetector
 import it.biagini.crylog.core.Role
 
@@ -138,6 +139,21 @@ class DeviceStore(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_VIBRATE, value).apply()
 
     /**
+     * Fino a quando gli avvisi di rumore sono sospesi su questo Parent Node
+     * (istante in ms, 0 = mai sospesi).
+     *
+     * Vale solo qui: l'Hub manda l'avviso a tutti i Parent e la push arriva
+     * comunque, poi è l'app a scartarla. Così l'Hub non deve sapere chi dorme.
+     */
+    var alertsMutedUntil: Long
+        get() = prefs.getLong(KEY_MUTED_UNTIL, 0L)
+        set(value) = prefs.edit().putLong(KEY_MUTED_UNTIL, value).apply()
+
+    /** Se gli avvisi di rumore sono sospesi adesso. */
+    val alertsMuted: Boolean
+        get() = AlertSnooze.isMuted(alertsMutedUntil, System.currentTimeMillis())
+
+    /**
      * Ultimo token FCM noto.
      *
      * Firebase lo può cambiare in qualsiasi momento, anche con l'app chiusa e
@@ -177,6 +193,7 @@ class DeviceStore(context: Context) {
         const val KEY_FLASH = "flash_on_alert"
         const val KEY_VIBRATE = "vibrate_on_alert"
         const val KEY_INSIST = "insist_on_alert"
+        const val KEY_MUTED_UNTIL = "alerts_muted_until"
         const val KEY_AUTOSTART_SEEN = "autostart_notice_seen"
         // Il nome viene da quando il token era "in attesa": cambiarlo farebbe
         // perdere quello gia' salvato sui telefoni installati.

@@ -115,6 +115,13 @@ A WebSocket to the Hub is instant but dies when Android puts the app to sleep. F
 is not instant and depends on Google. So: the WebSocket carries events whenever it is open, FCM
 covers everything else, and the Parent Node discards duplicates by event id.
 
+Snoozing alerts lives on the Parent Node and nowhere else: it stores the instant the snooze ends,
+and the three places where a noise event becomes a notification compare it with the clock. The push
+still arrives and is discarded, on purpose — the Hub would otherwise have to know which phone is
+asleep, and a snooze it forgot to lift would be a silence nobody can see. Only noise is snoozed. A
+Nursery Node that stops or vanishes, and a stream gone mute, keep raising their alarms, because
+muting a noise must never be mistaken for nobody watching.
+
 The FCM payload carries only an event id. No audio, no measurements, no content — the notification
 is a doorbell, not a message.
 

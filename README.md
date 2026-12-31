@@ -71,6 +71,8 @@ you can read with `sqlite3`.
   audible alarm. If the Nursery Node stops answering, the Hub tells every Parent Node — with the
   reason, `disconnected` or `timeout`. Stopping it by hand is still announced, as `stopped`, with
   a calm notice instead of the alarm.
+- **Snooze noise alerts on a Parent Node** for 1, 4 or 8 hours, or until the next 07:00. It runs out
+  by itself, and a Nursery Node that stops or disappears still raises its alarm while it lasts.
 - **Push notifications** so an alert reaches a phone whose app is closed and whose screen is off.
   Optional, and the only place CryLog touches a third party.
 - **Video is always optional**, at two independent levels: globally on the Nursery Node
@@ -531,6 +533,9 @@ Beyond the plan:
 - **More than one Nursery Node is experimental.** Choosing between rooms works, and the Parent
   Node no longer follows whichever one announced itself last — but it has only ever been run
   against a single nursery. The paths that involve two of them are reasoned, not observed.
+- **Snoozing alerts only exists in the app.** The Hub sends every alert to every Parent Node and
+  the phone discards it, so a snoozed phone is still woken by the push for a moment, and the page
+  the Hub serves in a browser has no snooze.
 - **Not publishable on F-Droid.** FCM's proprietary library is not permitted in F-Droid builds.
 - **CryLog is not a medical device** and is not a substitute for supervision.
 

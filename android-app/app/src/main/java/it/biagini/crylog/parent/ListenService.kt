@@ -369,6 +369,10 @@ class ListenService : Service() {
 
         when (message) {
             is HubMessage.Noise -> {
+                if (store.alertsMuted) {
+                    Log.d(TAG, "avviso sospeso, scartato")
+                    return
+                }
                 if (!SeenEvents.markSeen(message.id)) return
                 notifier.notifyNoise(message.id, untilDismissed = store.insistOnAlert)
                 alerter.alert(
