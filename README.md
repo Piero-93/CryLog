@@ -299,10 +299,24 @@ Three things sink this setup, always the same three:
 
 ### Pairing a device
 
-Open the Hub's URL in the phone's browser: `/` serves a small page that creates a pairing code.
-It asks for the admin token — which is `CRYLOG_ADMIN_TOKEN`, or, if you did not set one, a token
-generated at every start and printed to the log (`docker logs crylog-hub`). Set it, or a restart
-invalidates the one you wrote down. The browser remembers it after the first time.
+Open the Hub's URL in a browser: `/` serves a page with the same three tabs as the app, along the
+top because it is meant for a PC (and still works on a phone). The active tab is in the address
+(`#ascolta`, `#eventi`, `#dispositivi`), so a reload or a link lands where you were.
+
+- **Ascolta** is a Parent Node in the browser: the chosen room and its state, the last 30 seconds
+  of level with the threshold, the listen button, a switch for browser notifications (they only
+  fire while the tab is open), and the Nursery Node's detection settings in a section that folds
+  away. With more than one Nursery Node a selector appears, marked as experimental.
+- **Eventi** is the event log.
+- **Dispositivi** lists the paired devices with their role, online or offline, and a remove
+  button, and is where the codes are made: *Genera un codice*, the code, how long it has left and
+  the steps to type it in the app.
+
+The admin token is asked for once, on **Dispositivi**, at the top, but all three tabs use it —
+Eventi to read the log, Ascolta to pair the browser itself. The page calls it the Hub key. It is `CRYLOG_ADMIN_TOKEN`, or, if you did not set one, a
+token generated at every start and printed to the log (`docker logs crylog-hub`). Set it, or a
+restart invalidates the one you wrote down. The browser remembers it after the first time, and
+*Cambia* there replaces it.
 
 Then, in the app: pick a role, type the code. Codes are single use, expire after ten minutes, and
 use a Crockford base32 alphabet — no I, L, O or U — so they can be read aloud without ambiguity.
@@ -414,7 +428,7 @@ token, as marked.
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| `GET` | `/` | none | the browser pairing page (which then asks for the admin token) |
+| `GET` | `/` | none | the browser page: listen, events, devices and pairing codes (it asks for the admin token once, on its Dispositivi tab) |
 | `GET` | `/health` | none | status, version, uptime, open connections |
 | `POST` | `/pairing-codes` | admin **or** any paired device | creates a single-use code |
 | `POST` | `/pairing-codes/verify` | none | says whether a code is valid **without consuming it**, so a typo is caught where it is typed |
