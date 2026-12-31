@@ -30,12 +30,13 @@ import it.biagini.crylog.core.NurseryInfo
 import it.biagini.crylog.core.ConnectionState
 import it.biagini.crylog.core.HubMessage
 import it.biagini.crylog.core.HubProtocol
+import it.biagini.crylog.core.MessageInbox
 import it.biagini.crylog.core.Role
+import it.biagini.crylog.core.copyWithinDeclared
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -79,20 +80,8 @@ class HubClient(private val scope: CoroutineScope) {
     private val _messages = MutableSharedFlow<HubMessage>(extraBufferCapacity = 64)
     val messages: SharedFlow<HubMessage> = _messages.asSharedFlow()
 
-    /**
-     * Dal thread di OkHttp ai ricevitori, in ordine.
-     *
-     * Un `scope.launch { emit }` per messaggio, su un dispatcher a più thread,
-     * poteva consegnarli scambiati: un'offerta dopo i suoi candidati ICE, o un
-     * "offline" prima del "online" che lo precede. Il canale tiene l'ordine di
-     * arrivo e non perde niente (è illimitato, e i messaggi sono pochi e
-     * piccoli); una sola coroutine lo svuota nel flusso condiviso.
-     */
-    private val inbox = Channel<HubMessage>(Channel.UNLIMITED)
-
-    init {
-        scope.launch { for (message in inbox) _messages.emit(message) }
-    }
+    /** Dal thread di OkHttp ai ricevitori, in ordine: vedi [MessageInbox]. */
+    private val inbox = MessageInbox<HubMessage>(scope) { _messages.emit(it) }
 
     /**
      * Connessione, riconnessione e chiusura arrivano da thread diversi: la UI,
@@ -284,25 +273,10 @@ class HubClient(private val scope: CoroutineScope) {
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) error("http_${response.code}")
                 val body = response.body ?: error("risposta vuota")
-                // Quanto l'Hub dice di mandare, o -1 se non lo dice. Un flusso
-                // che ne manda di più è un errore, non un file più grande: il
-                // disco del telefono non deve riempirsi per colpa di un proxy
-                // impazzito.
                 val declared = body.contentLength()
                 body.byteStream().use { input ->
                     target.outputStream().use { output ->
-                        val buffer = ByteArray(64 * 1024)
-                        var total = 0L
-                        while (true) {
-                            val read = input.read(buffer)
-                            if (read < 0) break
-                            output.write(buffer, 0, read)
-                            total += read
-                            if (declared >= 0 && total > declared) {
-                                error("download oltre la dimensione dichiarata ($declared byte)")
-                            }
-                            onProgress(total)
-                        }
+                        copyWithinDeclared(input, output, declared, onProgress)
                     }
                 }
             }
@@ -390,7 +364,7 @@ class HubClient(private val scope: CoroutineScope) {
                 // messaggio che qualcuno ha mandato credendolo buono, e senza
                 // una riga nel log restava invisibile a chiunque.
                 if (message is HubMessage.Failure) Log.w(TAG, "l'Hub ha rifiutato un messaggio: ${message.code}")
-                inbox.trySend(message)
+                inbox.post(message)
             }
 
             // OkHttp non risponde da solo alla chiusura chiesta dall'Hub, e
@@ -458,7 +432,7 @@ class HubClient(private val scope: CoroutineScope) {
         socket = null
         // I messaggi della connessione che si chiude, ancora in coda, non
         // devono arrivare a chi ascolta come se fossero della prossima.
-        while (inbox.tryReceive().isSuccess) { /* si scartano */ }
+        inbox.clear()
         _state.value = ConnectionState.Disconnected
     }
 
