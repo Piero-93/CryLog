@@ -227,13 +227,38 @@ class WebRtcTransport(
         // Registrazione dell'ascoltatore e lettura della traccia stanno sotto lo
         // stesso lock di [releaseRoomAudio]: altrimenti l'ultimo che se ne va
         // poteva liberare la traccia un attimo dopo che questo l'aveva presa.
+        //
+        // Sorgente e traccia si creano però fuori dal lock: passano dal thread
+        // di segnalazione di WebRTC, lo stesso che esegue gli Observer, e questi
+        // chiamano closeListener e quindi prendono il lock. Dentro si pubblicano
+        // solo se nessuno l'ha fatto prima; altrimenti si liberano.
+        var newSource: AudioSource? = null
+        var newTrack: AudioTrack? = null
+        if (roomAudio == null) {
+            newSource = factory.createAudioSource(MediaConstraints())
+            newTrack = factory.createAudioTrack("audio", newSource)
+        }
         val audio = synchronized(roomLock) {
             listeners[peerId] = listener
-            roomAudio ?: run {
-                val source = factory.createAudioSource(MediaConstraints())
-                roomAudioSource = source
-                factory.createAudioTrack("audio", source).also { roomAudio = it }
+            val existing = roomAudio
+            if (existing != null) {
+                existing
+            } else {
+                roomAudioSource = newSource
+                roomAudio = newTrack
+                newTrack
             }
+        }
+        // Un'altra richiesta aveva già pubblicato la sua: le nostre non servono.
+        if (audio !== newTrack) {
+            newTrack?.dispose()
+            newSource?.dispose()
+        }
+        if (audio == null) {
+            // Non dovrebbe succedere: roomAudio era nullo, quindi le abbiamo create.
+            Log.e(TAG, "traccia audio della stanza non disponibile")
+            closeListener(peerId, notify = false, only = listener)
+            return
         }
         pc.addTrack(audio, listOf(STREAM_ID))
 
@@ -296,8 +321,9 @@ class WebRtcTransport(
         val listener = listeners[peerId] ?: Listener(peerId).also { listeners[peerId] = it }
         val pc = createConnection(listener) ?: return
 
-        // Una sessione rifatta dal watchdog arriva qui senza passare da stop():
-        // la sorgente di prima non ha più nessuno che la liberi.
+        // Un'offerta spontanea del Nursery Node su una sessione già aperta (il
+        // watchdog passa invece da stop()): la sorgente di prima non ha più
+        // nessuno che la liberi.
         releaseTalkBack()
 
         // La traccia per il talk-back si aggiunge qui, prima della risposta:
@@ -380,6 +406,9 @@ class WebRtcTransport(
             _state.value = TransportState.Failed("connessione non creata")
             return null
         }
+        // Una connessione già presente (sessione rifatta con lo stesso ascoltatore)
+        // si libera prima, così le tracce che usa non restano in mano a nessuno.
+        listener.connection?.dispose()
         listener.connection = pc
         return pc
     }

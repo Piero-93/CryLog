@@ -95,7 +95,7 @@ class NoiseMonitorService : Service() {
      * Node che sparisce e torna, con l'allarme "nessuno sta sorvegliando" che
      * ne consegue: succedeva ogni pochi secondi senza che niente fosse rotto.
      */
-    private var running = false
+    @Volatile private var running = false
 
     /** Gli istanti in cui la cattura è caduta da sola, per [onCaptureFailed]. */
     private val captureFailures = ArrayDeque<Long>()
@@ -279,6 +279,13 @@ class NoiseMonitorService : Service() {
             return false
         }
         audio = source
+        // Ricontrollo dopo l'assegnazione: onDestroy può essere passato fra il
+        // controllo di sopra e qui, e avrebbe già letto `audio` come nulla.
+        if (!running) {
+            source.stop()
+            audio = null
+            return false
+        }
         return true
     }
 
