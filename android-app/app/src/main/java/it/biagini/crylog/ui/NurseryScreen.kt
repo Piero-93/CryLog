@@ -86,6 +86,7 @@ fun NurseryScreen(
     viewModel: MainViewModel,
     deviceName: String,
     onUnpair: () -> Unit,
+    onChangeRole: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -103,6 +104,7 @@ fun NurseryScreen(
     }
     var permissionDenied by rememberSaveable { mutableStateOf(false) }
     var confirmingUnpair by rememberSaveable { mutableStateOf(false) }
+    var confirmingRoleChange by rememberSaveable { mutableStateOf(false) }
     var minDuration by rememberSaveable { mutableStateOf(viewModel.noiseMinDurationMs) }
     var cooldown by rememberSaveable { mutableStateOf(viewModel.noiseCooldownMs) }
     var audioOnly by rememberSaveable { mutableStateOf(viewModel.audioOnly) }
@@ -306,12 +308,42 @@ fun NurseryScreen(
             }
         }
 
-        TextButton(
-            onClick = { confirmingUnpair = true },
-            colors = ButtonDefaults.textButtonColors(
-                contentColor = MaterialTheme.colorScheme.error,
-            ),
-        ) { Text("Scollega questo dispositivo") }
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.Tight)) {
+            // Sempre disponibile, come sul Parent Node: chi ha un telefono solo
+            // deve poter passare da una stanza all'altra senza un codice nuovo.
+            // Se sta sorvegliando si chiede conferma, perche' il monitoraggio si ferma.
+            TextButton(
+                onClick = { if (armed) confirmingRoleChange = true else onChangeRole() },
+            ) { Text("Cambia ruolo") }
+            TextButton(
+                onClick = { confirmingUnpair = true },
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = MaterialTheme.colorScheme.error,
+                ),
+            ) { Text("Scollega questo dispositivo") }
+        }
+    }
+
+    if (confirmingRoleChange) {
+        AlertDialog(
+            onDismissRequest = { confirmingRoleChange = false },
+            title = { Text("Cambiare ruolo?") },
+            text = {
+                Text(
+                    "Il monitoraggio si ferma e i Parent Node ricevono l'avviso di Nursery Node " +
+                        "fermato. Il dispositivo resta accoppiato.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmingRoleChange = false
+                    onChangeRole()
+                }) { Text("Continua") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmingRoleChange = false }) { Text("Annulla") }
+            },
+        )
     }
 
     if (confirmingUnpair) {

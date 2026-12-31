@@ -940,6 +940,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.value = UiState.ChangingRole(role, name, inProgress = true)
 
         viewModelScope.launch {
+            // Un Nursery Node che sorveglia si ferma prima, e per bene: se fosse
+            // l'Hub a cambiare il ruolo, chiuderebbe di colpo la sua connessione e
+            // i Parent Node riceverebbero l'allarme di Nursery sparito invece
+            // dell'avviso calmo di un monitoraggio fermato a mano.
+            if (store.role == Role.NURSERY && store.armed) {
+                disarm()
+                delay(STOP_ANNOUNCE_MS)
+            }
+
             client.changeRole(url, token, role, name)
                 .onSuccess {
                     stopEverything()
@@ -985,6 +994,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val CODE_ERRORS = setOf("unknown_code", "already_used", "expired", "invalid_code_format")
 
         const val MAX_EVENTS = 50
+
+        /** Il tempo perche' la chiusura "fermato a mano" arrivi all'Hub prima del cambio di ruolo. */
+        const val STOP_ANNOUNCE_MS = 1_500L
 
         /**
          * Quanto si aspetta l'offerta prima di dire che non arrivera'.

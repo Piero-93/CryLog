@@ -160,6 +160,7 @@ fun CryLogApp(
                 viewModel = viewModel,
                 deviceName = state.deviceName,
                 onUnpair = viewModel::unpair,
+                onChangeRole = viewModel::changeRole,
                 modifier = modifier,
             )
 
