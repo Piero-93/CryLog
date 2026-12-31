@@ -143,7 +143,7 @@ test('un errore temporaneo non fa dimenticare il token', async () => {
   }
 
   const silent = { info() {}, warn() {}, error() {} }
-  const sender = createFcmSender({ credentials, fetchImpl, log: silent })
+  const sender = createFcmSender({ credentials, fetchImpl, log: silent, retryDelayMs: 0 })
 
   assert.equal(await sender.send('token', 'e1'), true, 'un 500 è di Google, non del telefono')
 })
@@ -188,4 +188,97 @@ test('anche l avviso di sparizione resta senza contenuto', () => {
 test('il motivo distingue una disconnessione da un silenzio', () => {
   assert.equal(offlinePayload('n', 'timeout').reason, 'timeout')
   assert.equal(offlinePayload('n', 'disconnected').reason, 'disconnected')
+})
+
+// Un finto Google: risponde al token OAuth e passa ogni richiesta di invio a
+// `onSend`, che decide la risposta.
+const fakeGoogle = (onSend) => {
+  const calls = { tokens: 0, sends: 0, signals: [] }
+  const fetchImpl = async (url, options) => {
+    if (url.includes('oauth2')) {
+      calls.tokens++
+      calls.signals.push(options.signal)
+      return { ok: true, json: async () => ({ access_token: `abc${calls.tokens}`, expires_in: 3600 }) }
+    }
+    calls.sends++
+    calls.signals.push(options.signal)
+    return onSend(calls.sends, options)
+  }
+  return { fetchImpl, calls }
+}
+
+const quiet = { info() {}, warn() {}, error() {} }
+const failure = (status, error) => ({ ok: false, status, json: async () => ({ error }) })
+
+test('un 403 non fa dimenticare il token del telefono', async () => {
+  const { fetchImpl } = fakeGoogle(() => failure(403, { status: 'PERMISSION_DENIED' }))
+  const sender = createFcmSender({ credentials, fetchImpl, log: quiet })
+
+  assert.equal(await sender.send('token', 'e1'), true, 'può essere una misconfigurazione del progetto')
+})
+
+test('UNREGISTERED e INVALID_ARGUMENT letti dal corpo fanno dimenticare il token', async () => {
+  for (const error of [
+    { status: 'NOT_FOUND', details: [{ errorCode: 'UNREGISTERED' }] },
+    { status: 'INVALID_ARGUMENT' },
+  ]) {
+    const { fetchImpl } = fakeGoogle(() => failure(400, error))
+    const sender = createFcmSender({ credentials, fetchImpl, log: quiet })
+    assert.equal(await sender.send('token', 'e1'), false)
+  }
+})
+
+test('un 400 con un altro motivo non fa dimenticare il token', async () => {
+  const { fetchImpl } = fakeGoogle(() => failure(400, { status: 'FAILED_PRECONDITION' }))
+  const sender = createFcmSender({ credentials, fetchImpl, log: quiet })
+  assert.equal(await sender.send('token', 'e1'), true)
+})
+
+test('su 401 il token di accesso in cache viene scartato e si riprova una volta', async () => {
+  const { fetchImpl, calls } = fakeGoogle((n) => (n === 1 ? failure(401, {}) : { ok: true, status: 200 }))
+  const sender = createFcmSender({ credentials, fetchImpl, log: quiet, now: () => 1_700_000_000_000 })
+
+  assert.equal(await sender.send('token', 'e1'), true)
+  assert.equal(calls.tokens, 2, 'il secondo tentativo usa un token nuovo')
+  assert.equal(calls.sends, 2)
+})
+
+test('un 401 che si ripete non innesca altri tentativi', async () => {
+  const { fetchImpl, calls } = fakeGoogle(() => failure(401, {}))
+  const sender = createFcmSender({ credentials, fetchImpl, log: quiet })
+
+  assert.equal(await sender.send('token', 'e1'), true)
+  assert.equal(calls.sends, 2)
+})
+
+test('su 5xx e 429 si riprova una sola volta', async () => {
+  for (const status of [500, 503, 429]) {
+    const { fetchImpl, calls } = fakeGoogle((n) => (n === 1 ? failure(status, {}) : { ok: true, status: 200 }))
+    const sender = createFcmSender({ credentials, fetchImpl, log: quiet, retryDelayMs: 0 })
+    assert.equal(await sender.send('token', 'e1'), true)
+    assert.equal(calls.sends, 2, `HTTP ${status}`)
+  }
+
+  const { fetchImpl, calls } = fakeGoogle(() => failure(500, {}))
+  const sender = createFcmSender({ credentials, fetchImpl, log: quiet, retryDelayMs: 0 })
+  await sender.send('token', 'e1')
+  assert.equal(calls.sends, 2, 'mai più di un nuovo tentativo')
+})
+
+test('ogni richiesta a Google ha un timeout', async () => {
+  const { fetchImpl, calls } = fakeGoogle(() => ({ ok: true, status: 200 }))
+  const sender = createFcmSender({ credentials, fetchImpl, log: quiet })
+  await sender.send('token', 'e1')
+
+  assert.equal(calls.signals.length, 2)
+  for (const signal of calls.signals) assert.ok(signal instanceof AbortSignal)
+})
+
+test('invii concorrenti condividono lo stesso rinnovo del token di accesso', async () => {
+  const { fetchImpl, calls } = fakeGoogle(() => ({ ok: true, status: 200 }))
+  const sender = createFcmSender({ credentials, fetchImpl, log: quiet, now: () => 1_700_000_000_000 })
+
+  await Promise.all([sender.send('a', 'e1'), sender.send('b', 'e1'), sender.send('c', 'e1')])
+  assert.equal(calls.tokens, 1)
+  assert.equal(calls.sends, 3)
 })
