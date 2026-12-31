@@ -73,7 +73,20 @@ class InstallResultReceiver : BroadcastReceiver() {
 
             PackageInstaller.STATUS_SUCCESS -> Unit
 
-            PackageInstaller.STATUS_FAILURE_ABORTED -> publish(InstallOutcome.Cancelled)
+            // Android usa lo stesso stato per «ha annullato l'utente» e per «l'ha
+            // bloccata un controllo di sicurezza» (su Xiaomi, Mi Protect): solo il
+            // testo li distingue, e tacere il secondo lasciava la card ferma senza dire perché.
+            PackageInstaller.STATUS_FAILURE_ABORTED ->
+                if (detail.isBlank() || detail.contains("rejected", ignoreCase = true)) {
+                    publish(InstallOutcome.Cancelled)
+                } else {
+                    publish(
+                        InstallOutcome.Failed(
+                            "Android ha interrotto l'installazione ($detail). " +
+                                "Se il telefono ha mostrato un avviso di sicurezza, accettalo e riprova.",
+                        ),
+                    )
+                }
 
             PackageInstaller.STATUS_FAILURE_CONFLICT,
             PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->

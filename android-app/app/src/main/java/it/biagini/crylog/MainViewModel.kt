@@ -782,8 +782,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Se l'Hub offre una versione più nuova, e a che punto è l'installazione. */
     val update: StateFlow<UpdateState> = _update.asStateFlow()
 
-    private var lastUpdateCheck = 0L
-
     init {
         // Un'installazione riuscita termina il processo prima di poter pulire.
         updater.cleanup()
@@ -809,8 +807,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * Chiede all'Hub se ha un APK più nuovo di questo.
      *
      * Parte all'apertura dell'app e non blocca nulla: un Hub che non risponde,
-     * o che non porta nessun APK, non deve farsi notare. Non più di una volta
-     * ogni dieci minuti, perché tornare all'app è un gesto frequente.
+     * o che non porta nessun APK, non deve farsi notare. Non c'è un limite di
+     * frequenza: è una richiesta di poche righe al proprio Hub, e un limite
+     * nascondeva la card per minuti proprio dopo aver aggiornato l'Hub.
      */
     fun checkForUpdate() {
         val url = store.hubUrl ?: return
@@ -818,10 +817,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (!store.isPaired) return
         // Non si disturba un download o un'installazione in corso.
         if (_update.value !is UpdateState.None) return
-
-        val now = System.currentTimeMillis()
-        if (now - lastUpdateCheck < UPDATE_CHECK_INTERVAL_MS) return
-        lastUpdateCheck = now
 
         viewModelScope.launch {
             client.latestApp(url, token)
@@ -990,8 +985,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val CODE_ERRORS = setOf("unknown_code", "already_used", "expired", "invalid_code_format")
 
         const val MAX_EVENTS = 50
-
-        const val UPDATE_CHECK_INTERVAL_MS = 10 * 60_000L
 
         /**
          * Quanto si aspetta l'offerta prima di dire che non arrivera'.

@@ -547,6 +547,8 @@ Beyond the plan:
 - **In-app updates need the Hub to be updated first**, and only work on the release-signed APK: a
   debug build has another signature and Android refuses to install over it. Updating a Nursery Node
   that is monitoring stops it until the app is opened again, and the app asks before doing it.
+  On Xiaomi phones Mi Protect shows a "risky app" screen the first time: tap *Scansiona* (scan) and the
+  install goes on; if it times out the app says so and you can try again.
 - **Not publishable on F-Droid.** FCM's proprietary library is not permitted in F-Droid builds.
 - **CryLog is not a medical device** and is not a substitute for supervision.
 
