@@ -15,11 +15,15 @@
  * this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-// Pagina per generare un codice di pairing dal browser del telefono.
+// La pagina che l'Hub serve a un browser: tre schede come nell'app, ma in alto
+// perché è una pagina da PC. Ascolta è un Parent Node nel browser (grafico,
+// pulsante, notifiche, rilevamento), Eventi è la cronologia, Dispositivi tiene
+// la lista e la generazione dei codici di pairing.
 //
 // Il codice NON viene mostrato a chiunque apra la pagina: servirebbe a poco
 // proteggere l'Hub con un pairing se poi il codice fosse pubblico sulla
-// tailnet. Serve l'admin token, che il browser ricorda dopo la prima volta.
+// tailnet. Serve la chiave dell'Hub (l'admin token), che il browser ricorda
+// dopo la prima volta e che si chiede una volta sola, in cima a Dispositivi.
 export const PAIRING_PAGE = `<!doctype html>
 <html lang="it">
 <head>
@@ -28,116 +32,183 @@ export const PAIRING_PAGE = `<!doctype html>
 <title>CryLog</title>
 <link rel="icon" href="data:image/png;base64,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">
 <style>
-  /* Una scala sola per spaziature, raggi e pesi: e' cio' che distingue una
-     pagina disegnata da una assemblata. Tutto quello che segue usa questi. */
+  /* Una scala sola per spaziature, raggi e pesi: è ciò che distingue una
+     pagina disegnata da una assemblata. Tutto quello che segue usa questi.
+     La tavolozza di base è scura, come nell'app; chi chiede il tema chiaro
+     al sistema riceve quella chiara. */
   :root {
-    color-scheme: light dark;
-    --fg: #101418; --bg: #f4f6f8; --card: #fff; --muted: #5b6472;
-    --accent: #2f6fed; --border: #e2e6ea; --danger: #c0362c;
-    --good-bg: #e8f5ec; --good-fg: #0f6b34; --good-line: #bfe3cc;
+    color-scheme: dark light;
+    --fg: #e3e2e6; --bg: #111318; --card: #1e2025; --muted: #9a9ca6;
+    --accent: #aec6ff; --on-accent: #002d6b; --border: #2a2c33; --line: #3a3c44;
+    --danger: #f0958c;
+    --good-bg: #1f4a2c; --good-fg: #9fe0b0; --good-line: #2c6a40; --good-ink: #cdeed6;
+    --bar: #7fd38f; --sel: #2e4a7d; --sel-fg: #e3e2e6;
     --s1: 8px; --s2: 12px; --s3: 16px; --s4: 24px; --s5: 32px;
     --r-card: 14px; --r-ctl: 10px;
-    --shadow: 0 1px 2px rgba(16, 20, 24, .05), 0 1px 8px rgba(16, 20, 24, .04);
+    --shadow: none;
   }
-  @media (prefers-color-scheme: dark) {
+  @media (prefers-color-scheme: light) {
     :root {
-      --fg: #e6e9ed; --bg: #101316; --card: #191d21; --muted: #98a2b0;
-      --accent: #7aa2f7; --border: #272c33; --danger: #e5796d;
-      --good-bg: #12291c; --good-fg: #6fd291; --good-line: #1f4630;
-      --shadow: none;
+      --fg: #101418; --bg: #f4f6f8; --card: #fff; --muted: #5b6472;
+      --accent: #2f6fed; --on-accent: #fff; --border: #e2e6ea; --line: #d3d9df;
+      --danger: #c0362c;
+      --good-bg: #e8f5ec; --good-fg: #0f6b34; --good-line: #bfe3cc; --good-ink: #0f6b34;
+      --bar: #2f6fed; --sel: #2f6fed; --sel-fg: #fff;
+      --shadow: 0 1px 2px rgba(16, 20, 24, .05), 0 1px 8px rgba(16, 20, 24, .04);
     }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; padding: var(--s4) var(--s3) var(--s5); background: var(--bg); color: var(--fg);
+  body { margin: 0; background: var(--bg); color: var(--fg);
          font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
          -webkit-font-smoothing: antialiased; }
-  main { max-width: 64rem; margin: 0 auto; }
+  main { max-width: 64rem; margin: 0 auto; padding: var(--s4) var(--s3) var(--s5); }
+  [hidden] { display: none !important; }
 
-  /* Intestazione: marchio a sinistra, stato dell'Hub a destra. Nessun
-     sottotitolo che spiega la pagina: la pagina si spiega da sola. */
-  .masthead { display: flex; align-items: center; gap: var(--s2); margin-bottom: var(--s4); }
-  .masthead img { width: 34px; height: 34px; border-radius: 9px; flex: none; }
-  .masthead h1 { font-size: 1.25rem; letter-spacing: -.01em; margin: 0; flex: 1; }
+  /* Barra in alto: marchio, schede, stato dell'Hub. Le schede sono le stesse
+     dell'app; su una pagina da PC stanno in alto invece che in basso. Sul
+     telefono vanno a capo su una riga loro, a tutta larghezza. */
+  .topbar { border-bottom: 1px solid var(--border); }
+  .topbar .in { max-width: 64rem; margin: 0 auto; padding: 0 var(--s3); display: flex;
+                flex-wrap: wrap; align-items: center; column-gap: var(--s2); }
+  .topbar img { width: 30px; height: 30px; border-radius: 8px; flex: none; margin: var(--s2) 0; }
+  .brand { font-size: 1.1rem; letter-spacing: -.01em; margin-right: var(--s3); }
+  .tabs { display: flex; gap: 2px; order: 3; width: 100%; }
+  .tabs a { flex: 1; text-align: center; padding: 10px var(--s2); color: var(--muted);
+            text-decoration: none; font-weight: 500; font-size: .92rem;
+            border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tabs a:hover { color: var(--fg); }
+  .tabs a[aria-current] { color: var(--accent); border-bottom-color: var(--accent); }
+  .tabs a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .topbar .pill { margin-left: auto; }
+  @media (min-width: 40rem) {
+    .tabs { order: 0; width: auto; }
+    .tabs a { flex: none; padding: 16px var(--s3); }
+  }
+
   .pill { font-size: .78rem; font-weight: 600; padding: 5px 11px; border-radius: 999px;
           border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
+  .pill:empty { display: none; }
   .pill.on { background: var(--good-bg); color: var(--good-fg); border-color: var(--good-line); }
   .pill.off { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, transparent); }
 
-  .cols { display: grid; gap: 0 var(--s5); grid-template-columns: 1fr; align-items: start; }
-  @media (min-width: 60rem) { .cols { grid-template-columns: 1.55fr 1fr; } }
-  .cols > section { min-width: 0; }
+  /* Due colonne solo dove c'è spazio: sul telefono è una colonna sola, nello
+     stesso ordine in cui si legge. */
+  .grid { display: grid; gap: 0 var(--s5); grid-template-columns: 1fr; align-items: start; }
+  @media (min-width: 60rem) { .grid.two { grid-template-columns: 1.4fr 1fr; } }
+  .grid > div { min-width: 0; }
+  .narrow { max-width: 40rem; margin: 0 auto; }
 
+  h1 { font-size: 1.3rem; font-weight: 500; letter-spacing: -.01em; margin: 0; }
   h2 { font-size: .8rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase;
-       color: var(--muted); margin: var(--s5) 0 var(--s2); }
-  section > h2:first-child, .rowhead:first-child h2 { margin-top: 0; }
-  .rowhead { display: flex; align-items: center; gap: var(--s2); margin: var(--s5) 0 var(--s2); }
-  .rowhead h2 { margin: 0; flex: 1; }
+       color: var(--muted); margin: var(--s4) 0 var(--s2); }
+  .narrow > h2:first-child { margin-top: 0; }
+  @media (min-width: 60rem) { h2.gap { margin-top: 0; } }
 
   .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--r-card);
           padding: var(--s3); margin-bottom: var(--s2); box-shadow: var(--shadow); }
 
+  .room { margin-bottom: var(--s3); }
+  .room small { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: .82rem; }
+
   /* L'eroe, come nell'app: la scheda cambia tono quando l'audio scorre
-     davvero, cosi' lo stato si legge da lontano senza leggere parole. */
-  .hero { transition: background-color .25s, border-color .25s; }
-  .hero.live { background: var(--good-bg); border-color: var(--good-line); }
+     davvero, così lo stato si legge da lontano senza leggere parole. */
+  .hero { transition: background-color .25s, border-color .25s, color .25s; }
+  .hero.live { background: var(--good-bg); border-color: var(--good-line); color: var(--good-ink); }
+  .hero.live .sub, .hero.live .axis { color: var(--good-fg); }
+  .state.headline { display: block; color: var(--fg); font-size: 1.15rem; font-weight: 500; }
+  .state.headline.live { color: var(--good-ink); }
+  .state.headline.bad { color: var(--danger); }
+  /* Senza uno stato da dire, la scheda dice che è pronta: un testo che c'è
+     solo nello stile, così il confronto con gli stati veri resta sul testo. */
+  .headline:empty::before { content: "Pronto"; }
+  .sub { display: block; color: var(--muted); font-size: .85rem; min-height: 1.3em; margin-bottom: var(--s2); }
 
   label { display: block; font-size: .82rem; font-weight: 500; color: var(--muted); margin-bottom: 6px; }
+  input, select, button { font-family: inherit; }
   input, select { width: 100%; padding: 11px var(--s2); font-size: .95rem; border-radius: var(--r-ctl);
-                  border: 1px solid var(--border); background: var(--bg); color: var(--fg); }
-  input:focus-visible, select:focus-visible, button:focus-visible
+                  border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
+  input:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible
     { outline: 2px solid var(--accent); outline-offset: 2px; }
   button { width: 100%; padding: 12px; font-size: .95rem; font-weight: 600; margin-top: var(--s2);
-           border: 0; border-radius: var(--r-ctl); background: var(--accent); color: #fff;
+           border: 0; border-radius: 999px; background: var(--accent); color: var(--on-accent);
            cursor: pointer; transition: filter .15s; }
   button:hover:not(:disabled) { filter: brightness(1.07); }
   button:disabled { opacity: .45; cursor: default; }
-  .ghost { background: transparent; color: var(--fg); border: 1px solid var(--border); }
+  .ghost { background: transparent; color: var(--fg); border: 1px solid var(--line); }
+  .first { margin-top: 0; }
+  .big { font-size: 1.05rem; padding: 15px; }
+  select { margin-top: var(--s1); }
 
   .chart { width: 100%; height: 116px; display: block; border-radius: var(--r-ctl);
            background: color-mix(in srgb, var(--fg) 5%, transparent); }
   .axis { display: flex; justify-content: space-between; color: var(--muted);
-          font-size: .75rem; margin: 6px 2px var(--s3); }
+          font-size: .75rem; margin: 6px 2px 0; }
   .state { font-size: .82rem; color: var(--muted); font-weight: 500; }
   .state.live { color: var(--good-fg); }
   .state.bad { color: var(--danger); }
-  .named { margin-bottom: var(--s2); }
+  .named { margin-top: var(--s2); }
   .hint { color: var(--muted); font-size: .78rem; margin: 6px 2px var(--s2); }
   .setting { margin-bottom: var(--s3); }
   .setting:last-child { margin-bottom: 0; }
   .setting label { display: flex; justify-content: space-between; }
   input[type=range] { padding: 0; border: 0; background: transparent; accent-color: var(--accent); }
   .segmented { display: flex; gap: var(--s1); }
-  .segmented button { margin-top: 0; background: transparent; color: var(--fg);
-                      border: 1px solid var(--border); font-weight: 500; }
-  .segmented button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .segmented button { margin-top: 0; background: transparent; color: var(--fg); border-radius: var(--r-ctl);
+                      border: 1px solid var(--line); font-weight: 500; }
+  .segmented button.on { background: var(--sel); color: var(--sel-fg); border-color: var(--sel); }
 
-  .code { font: 700 2rem/1.2 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-          letter-spacing: .14em; text-align: center; margin: var(--s2) 0 4px; }
+  /* Il rilevamento sta richiuso: serve di rado, e la riga che resta in vista
+     dice già come è regolato. */
+  .fold { padding: 0; }
+  .fold > summary { list-style: none; cursor: pointer; padding: var(--s3); display: flex;
+                    align-items: center; gap: var(--s2); }
+  .fold > summary::-webkit-details-marker { display: none; }
+  .fold > summary::before { content: "\\203A"; color: var(--muted); font-size: 1.2rem; line-height: 1;
+                            transition: transform .15s; flex: none; }
+  .fold[open] > summary::before { transform: rotate(90deg); }
+  .fold .what { flex: 1; min-width: 0; }
+  .fold .what strong { display: block; font-weight: 500; }
+  .fold .what span { display: block; color: var(--muted); font-size: .78rem; }
+  .fold .body { padding: 0 var(--s3) var(--s3); }
+
+  .switchrow { display: flex; align-items: center; gap: var(--s2); }
+  .switchrow .who { flex: 1; }
+  .switch { width: 44px; height: 24px; padding: 0; margin: 0; border-radius: 12px; flex: none;
+            background: var(--line); position: relative; transition: background-color .15s; }
+  .switch::after { content: ""; position: absolute; top: 4px; left: 4px; width: 16px; height: 16px;
+                   border-radius: 50%; background: var(--muted); transition: left .15s, background-color .15s; }
+  .switch[aria-checked=true] { background: var(--accent); }
+  .switch[aria-checked=true]::after { left: 24px; background: var(--on-accent); }
+
+  .keyrow { display: flex; align-items: center; gap: var(--s2); }
+  .keyrow .who { flex: 1; }
+
+  .code { font: 700 2.2rem/1.2 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+          letter-spacing: .14em; text-align: center; margin: var(--s3) 0 4px; color: var(--accent); }
   .expiry { text-align: center; color: var(--muted); font-size: .85rem; }
   .expiry.soon { color: var(--danger); }
   .error { color: var(--danger); font-size: .85rem; margin-top: var(--s2); }
-  .steps { color: var(--muted); font-size: .85rem; }
-  .steps ol { padding-left: 1.1rem; margin: var(--s1) 0 0; }
+  .steps { color: var(--muted); font-size: .85rem; margin-top: var(--s3); }
+  .steps ol { padding-left: 1.1rem; margin: 4px 0 0; }
+  .steps li { display: list-item; padding: 2px 0; border: 0; }
 
   ul { list-style: none; margin: 0; padding: 0; }
-  li { display: flex; align-items: center; gap: var(--s2); padding: 10px 0;
-       border-bottom: 1px solid var(--border); }
-  li:last-child { border-bottom: 0; }
+  ul > li { display: flex; align-items: center; gap: var(--s2); padding: 10px 0;
+            border-bottom: 1px solid var(--border); }
+  ul > li:last-child { border-bottom: 0; }
+  ul > li:first-child { padding-top: 0; }
+  ul > li:last-child { padding-bottom: 0; }
   li.empty { color: var(--muted); justify-content: center; padding: var(--s3) 0; font-size: .9rem; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--border); flex: none; }
-  .dot.on { background: #2ea043; }
-  .who { flex: 1; min-width: 0; }
-  .who strong { display: block; font-weight: 600; overflow: hidden;
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; }
+  .dot.on { background: var(--bar); }
+  .who { min-width: 0; }
+  .who strong { display: block; font-weight: 500; overflow: hidden;
                 text-overflow: ellipsis; white-space: nowrap; }
   .who span { color: var(--muted); font-size: .8rem; }
-  .remove { width: auto; margin: 0; padding: 6px 10px; font-size: .8rem; font-weight: 500;
-            background: transparent; color: var(--muted); border: 1px solid var(--border); }
-  /* Lo stato delle notifiche si deve leggere senza leggere: campanella piena e
-     pastiglia verde quando sono attive, campanella sbarrata e grigio quando no. */
-  .toggle { display: inline-flex; align-items: center; gap: 7px; }
-  .toggle svg { width: 15px; height: 15px; flex: none; }
-  .toggle.on { background: var(--good-bg); color: var(--good-fg); border-color: var(--good-line); }
-  .toggle:disabled { opacity: .5; }
+  ul .who { flex: 1; }
+  .remove { width: auto; margin: 0; padding: 6px 12px; font-size: .8rem; font-weight: 500;
+            background: transparent; color: var(--muted); border: 1px solid var(--line); }
+  .devices .remove { color: var(--danger); }
   .events .what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .events .peak, .events .when { color: var(--muted); font-size: .8rem;
                                  font-variant-numeric: tabular-nums; flex: none; }
@@ -146,42 +217,72 @@ export const PAIRING_PAGE = `<!doctype html>
 </style>
 </head>
 <body>
-<main>
-  <div class="masthead">
+<header class="topbar">
+  <div class="in">
     <img src="data:image/png;base64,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" alt="">
-    <h1>CryLog</h1>
-    <span class="pill" id="hubPill">&nbsp;</span>
+    <strong class="brand">CryLog</strong>
+    <nav class="tabs" aria-label="Sezioni">
+      <a href="#ascolta" id="link-ascolta">Ascolta</a>
+      <a href="#eventi" id="link-eventi">Eventi</a>
+      <a href="#dispositivi" id="link-dispositivi">Dispositivi</a>
+    </nav>
+    <span class="pill" id="hubPill"></span>
   </div>
+</header>
 
-  <div class="cols">
-  <section>
+<main>
 
-    <div class="rowhead">
-      <h2>Ascolto</h2>
-      <span class="state" id="listenState"></span>
+  <!-- Ascolta: la scheda in cui si apre la pagina. -->
+  <div id="tab-ascolta">
+  <div class="grid two">
+  <div>
+
+    <div class="room">
+      <h1 id="roomTitle">CryLog</h1>
+      <small><span class="dot" id="roomDot"></span><span id="roomState"></span></small>
     </div>
+
     <div class="card hero" id="hero">
+      <span class="headline state" id="listenState"></span>
+      <span class="sub" id="lastNoise"></span>
       <canvas class="chart" id="level"></canvas>
       <div class="axis"><span>30 secondi fa</span><span>adesso</span></div>
-
-      <div class="named" id="pairbox" hidden>
-        <label for="browsername">Nome di questo browser</label>
-        <input id="browsername" maxlength="64" autocomplete="off" placeholder="PC studio">
-      </div>
-
-      <select id="nursery"></select>
-      <p class="hint" id="nurseryHint" hidden>Pi&ugrave; camerette: funzione sperimentale.</p>
-      <button id="listen">Ascolta</button>
-      <div class="error" id="listenError" hidden></div>
-      <audio id="audio" autoplay playsinline></audio>
     </div>
 
-    <div id="detectionBlock" hidden>
-      <div class="rowhead">
-        <h2 id="detectionTitle">Rilevamento</h2>
-        <span class="state" id="detectionState"></span>
+    <select id="nursery" aria-label="Cameretta"></select>
+    <p class="hint" id="nurseryHint" hidden>Pi&ugrave; camerette: funzione sperimentale.</p>
+
+    <div class="named" id="pairbox" hidden>
+      <label for="browsername">Nome di questo browser</label>
+      <input id="browsername" maxlength="64" autocomplete="off" placeholder="PC studio">
+    </div>
+
+    <button class="big" id="listen">Ascolta</button>
+    <div class="error" id="listenError" hidden></div>
+    <audio id="audio" autoplay playsinline></audio>
+
+  </div>
+  <div>
+
+    <h2 class="gap">Avvisi</h2>
+    <div class="card switchrow">
+      <div class="who">
+        <strong id="notifyLabel">Notifiche del browser</strong>
+        <span id="notifyText"></span>
       </div>
-      <div class="card">
+      <button type="button" class="switch" id="notify" role="switch" aria-checked="false"
+              aria-labelledby="notifyLabel"></button>
+    </div>
+
+    <details class="card fold" id="detectionBlock" hidden>
+      <summary>
+        <span class="what">
+          <strong id="detectionTitle">Rilevamento</strong>
+          <span id="detectionSummary"></span>
+        </span>
+        <span class="state" id="detectionState"></span>
+      </summary>
+      <div class="body">
         <div class="setting">
           <label for="sensitivity">Sensibilit&agrave; <span id="sensitivityValue"></span></label>
           <input id="sensitivity" type="range" min="0" max="100" step="1">
@@ -198,54 +299,73 @@ export const PAIRING_PAGE = `<!doctype html>
           <p class="hint">Evita decine di notifiche durante un pianto lungo.</p>
         </div>
       </div>
+    </details>
+
+  </div>
+  </div>
+  </div>
+
+  <!-- Eventi: la cronologia, senza altro intorno. -->
+  <div id="tab-eventi" hidden>
+    <div class="narrow">
+      <h2>Eventi</h2>
+      <div class="card">
+        <ul class="events" id="events"><li class="empty">Caricamento...</li></ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dispositivi: tutto ciò che chiede la chiave dell'Hub sta qui, e la
+       chiave si chiede una volta sola, in cima. -->
+  <div id="tab-dispositivi" hidden>
+  <div class="grid two">
+  <div>
+
+    <div class="card" id="keyCard">
+      <div class="keyrow" id="keySaved" hidden>
+        <div class="who">
+          <strong>Chiave dell'Hub</strong>
+          <span>ricordata su questo dispositivo</span>
+        </div>
+        <button type="button" class="remove" id="keyChange">Cambia</button>
+      </div>
+      <div id="auth">
+        <label for="token">Chiave dell'Hub</label>
+        <input id="token" type="password" autocomplete="off" placeholder="dai log dell'Hub">
+        <button id="save">Ricorda su questo dispositivo</button>
+      </div>
     </div>
 
-    <div class="rowhead">
-      <h2>Attivit&agrave;</h2>
-      <button class="remove toggle" id="notify">
-        <span id="notifyIcon"></span><span id="notifyText">Notifiche</span>
-      </button>
-    </div>
-    <div class="card">
-      <ul class="events" id="events"><li class="empty">Caricamento...</li></ul>
-    </div>
-
-  </section>
-  <section>
-
-    <h2>Dispositivi</h2>
+    <h2>Collegati</h2>
     <div class="card">
       <ul class="devices" id="devices"><li class="empty">Caricamento...</li></ul>
     </div>
 
-    <h2>Aggiungi un dispositivo</h2>
+  </div>
+  <div>
 
-    <div class="card" id="auth">
-      <label for="token">Admin token</label>
-      <input id="token" type="password" autocomplete="off" placeholder="dai log dell'Hub">
-      <button id="save">Ricorda su questo dispositivo</button>
-    </div>
-
+    <h2 class="gap">Aggiungi un dispositivo</h2>
     <div class="card">
-      <button id="generate">Genera un codice</button>
+      <button id="generate" class="first">Genera un codice</button>
       <div id="result" hidden>
         <div class="code" id="code"></div>
         <div class="expiry" id="expiry"></div>
       </div>
       <div class="error" id="error" hidden></div>
+      <div class="steps">
+        <strong>Nell'app</strong>
+        <ol>
+          <li>Scegli il ruolo del dispositivo</li>
+          <li>Indirizzo dell'Hub: questo stesso indirizzo</li>
+          <li>Inserisci il codice qui sopra</li>
+        </ol>
+      </div>
     </div>
 
-    <div class="card steps">
-      <strong>Nell'app</strong>
-      <ol>
-        <li>Scegli il ruolo del dispositivo</li>
-        <li>Indirizzo dell'Hub: questo stesso indirizzo</li>
-        <li>Inserisci il codice qui sopra</li>
-      </ol>
-    </div>
-
-  </section>
   </div>
+  </div>
+  </div>
+
 </main>
 
 <script>
@@ -260,25 +380,77 @@ export const PAIRING_PAGE = `<!doctype html>
 
   let countdown = null
 
+  // --- Le schede -------------------------------------------------------------
+  //
+  // La scheda attiva sta nell'indirizzo (#ascolta, #eventi, #dispositivi): così
+  // ricaricare la pagina o mandare il link riporta dov'era. Le tre sezioni
+  // sono già tutte nella pagina e si mostra una sola: niente da caricare, e il
+  // grafico e le notifiche continuano a girare anche da una scheda nascosta.
+  const TABS = ['ascolta', 'eventi', 'dispositivi']
+
+  const showTab = () => {
+    const wanted = location.hash.slice(1)
+    const name = TABS.includes(wanted) ? wanted : TABS[0]
+    // (window.history: più sotto "history" è il grafico dei livelli.)
+    // Un indirizzo senza scheda, o con una che non esiste, si porta a quella
+    // vera senza aggiungere una voce alla cronologia del browser.
+    if (name !== wanted) window.history.replaceState(null, '', '#' + name)
+
+    for (const tab of TABS) {
+      $('tab-' + tab).hidden = tab !== name
+      const link = $('link-' + tab)
+      if (tab === name) link.setAttribute('aria-current', 'page')
+      else link.removeAttribute('aria-current')
+    }
+    // Il canvas nascosto non ha dimensioni: si ridisegna quando riappare.
+    if (name === 'ascolta') drawChart()
+  }
+
+  addEventListener('hashchange', showTab)
+
+  // --- La chiave dell'Hub ----------------------------------------------------
+  //
+  // Si chiede una volta, in cima a Dispositivi. Il browser la ricorda; la
+  // casella torna solo se manca, se l'Hub la rifiuta o se la si vuole cambiare.
+  const showKeyBox = (saved) => {
+    $('keySaved').hidden = !saved
+    $('auth').hidden = saved
+  }
+
   const stored = localStorage.getItem(STORED)
   if (stored) {
     $('token').value = stored
-    $('auth').hidden = true
+    showKeyBox(true)
   }
 
   $('save').addEventListener('click', () => {
     const value = $('token').value.trim()
     if (!value) return
     localStorage.setItem(STORED, value)
-    $('auth').hidden = true
+    showKeyBox(true)
     loadDevices()
+    loadEvents()
   })
+
+  $('keyChange').addEventListener('click', () => {
+    showKeyBox(false)
+    $('token').focus()
+  })
+
+  // Testi che vengono dall'Hub o dai dispositivi non passano mai da innerHTML:
+  // anche quelli fissi, per non dover decidere ogni volta quali lo siano.
+  const setEmpty = (list, text) => {
+    const li = document.createElement('li')
+    li.className = 'empty'
+    li.textContent = text
+    list.replaceChildren(li)
+  }
 
   const showError = (message) => {
     $('error').textContent = message
     $('error').hidden = false
     $('result').hidden = true
-    $('auth').hidden = false
+    showKeyBox(false)
   }
 
   const tick = (expiresAt) => {
@@ -326,14 +498,17 @@ export const PAIRING_PAGE = `<!doctype html>
     const token = localStorage.getItem(STORED) || $('token').value.trim()
     const list = $('devices')
     if (!token) {
-      list.innerHTML = '<li class="empty">Serve l\\'admin token</li>'
+      setEmpty(list, "Serve la chiave dell'Hub")
       return
     }
 
     try {
       const res = await fetch(BASE + '/devices', { headers: { authorization: 'Bearer ' + token } })
       if (!res.ok) {
-        list.innerHTML = '<li class="empty">Non autorizzato</li>'
+        setEmpty(list, 'Non autorizzato')
+        // Una chiave rifiutata si deve poter correggere da qui, senza aspettare
+        // di provare a generare un codice per vederne la casella.
+        if (res.status === 401) showKeyBox(false)
         return
       }
 
@@ -341,19 +516,21 @@ export const PAIRING_PAGE = `<!doctype html>
       const online = devices.filter((d) => d.online).length
       setPill(online === 1 ? '1 collegato' : online + ' collegati', online > 0 ? 'on' : '')
 
+      // Anche a lista vuota: tolto l'ultimo Nursery Node, la scelta e
+      // l'intestazione non devono restare quelle di prima.
+      fillNurseries(devices)
+
       if (devices.length === 0) {
-        list.innerHTML = '<li class="empty">Nessun dispositivo collegato</li>'
+        setEmpty(list, 'Nessun dispositivo collegato')
         return
       }
-
-      fillNurseries(devices)
 
       list.replaceChildren(...devices.map((device) => {
         const li = document.createElement('li')
 
         const dot = document.createElement('span')
         dot.className = device.online ? 'dot on' : 'dot'
-        dot.title = device.online ? 'collegato' : 'non collegato'
+        dot.title = device.online ? 'online' : 'offline'
 
         const who = document.createElement('div')
         who.className = 'who'
@@ -361,7 +538,7 @@ export const PAIRING_PAGE = `<!doctype html>
         name.textContent = device.name
         const detail = document.createElement('span')
         const role = device.role === 'nursery' ? 'Nursery Node' : 'Parent Node'
-        detail.textContent = role + ' — ' + (device.online ? 'collegato' : sinceText(device.lastSeen))
+        detail.textContent = role + ' — ' + (device.online ? 'online' : 'offline, ' + sinceText(device.lastSeen))
         who.append(name, detail)
 
         const remove = document.createElement('button')
@@ -374,7 +551,9 @@ export const PAIRING_PAGE = `<!doctype html>
       }))
     } catch {
       setPill('Hub non raggiungibile', 'off')
-      list.innerHTML = '<li class="empty">Hub non raggiungibile</li>'
+      $('roomDot').className = 'dot'
+      $('roomState').textContent = 'Hub non raggiungibile'
+      setEmpty(list, 'Hub non raggiungibile')
       // Senza la lista non si sa se il Nursery Node sia collegato: il pulsante
       // resterebbe com'era, promettendo qualcosa che non si puo' sapere.
       if (!listening) {
@@ -403,39 +582,56 @@ export const PAIRING_PAGE = `<!doctype html>
   const clock = (at) =>
     new Date(at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
 
-  // Campanella piena quando suonano, sbarrata quando no: la differenza si vede
-  // prima di leggere l'etichetta, che resta per chi usa uno screen reader.
-  const BELL = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">'
-    + '<path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2Zm6-6V11a6 6 0 0 0-5-5.9V4a1 1 0 1 0-2 0v1.1A6 6 0 0 0 6 11v5l-2 2v1h16v-1l-2-2Z"/></svg>'
-  const BELL_OFF = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">'
-    + '<path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2Zm6-6V11a6 6 0 0 0-5-5.9V4a1 1 0 1 0-2 0v1.1A6 6 0 0 0 6 11v5l-2 2v1h16v-1l-2-2Z" opacity=".35"/>'
-    + '<path d="M3.3 2 2 3.3 20.7 22l1.3-1.3Z"/></svg>'
+  // Nella cronologia l'ora da sola non basta: dopo un giorno non dice più di
+  // quando parla. I rumori di oggi restano con la sola ora, gli altri hanno il giorno.
+  const stamp = (at) => {
+    if (new Date(at).toDateString() === new Date().toDateString()) return clock(at)
+    return new Date(at).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }) + ' ' + clock(at)
+  }
 
+  const agoText = (at) => {
+    const seconds = Math.round((Date.now() - at) / 1000)
+    if (seconds < 60) return 'pochi secondi fa'
+    if (seconds < 3600) return Math.round(seconds / 60) + ' min fa'
+    if (seconds < 86400) return Math.round(seconds / 3600) + ' h fa'
+    return Math.round(seconds / 86400) + ' giorni fa'
+  }
+
+  // Sotto lo stato della scheda principale: dice a colpo d'occhio se la
+  // cameretta è stata tranquilla, senza aprire Eventi.
+  // Conta la cameretta scelta: con due, il rumore dell'altra stanza non
+  // vuol dire che questa sia stata agitata.
+  let lastEvents = []
+
+  const showLastNoise = () => {
+    const room = $('nursery').value
+    const last = lastEvents.find((e) => !room || e.nurseryId === room)
+    $('lastNoise').textContent = last ? 'Ultimo rumore ' + agoText(last.startedAt) : 'Nessun rumore recente'
+  }
+
+  // Un interruttore, non un pulsante che cambia etichetta: lo stato si legge
+  // dalla posizione prima ancora di leggere la riga sotto, che resta per chi
+  // usa uno screen reader e per spiegare perché a volte non si può accendere.
   const refreshNotifyButton = () => {
     const button = $('notify')
-    const icon = $('notifyIcon')
     const text = $('notifyText')
 
     if (!canNotify) {
       // Fuori da un contesto sicuro l'API non esiste: dirlo, invece di offrire
-      // un pulsante che non farebbe niente.
-      icon.innerHTML = BELL_OFF
-      text.textContent = 'Notifiche non disponibili'
+      // un interruttore che non farebbe niente.
+      text.textContent = 'non disponibili in questo browser'
       button.disabled = true
-      button.classList.remove('on')
+      button.setAttribute('aria-checked', 'false')
       return
     }
     if (Notification.permission === 'denied') {
-      icon.innerHTML = BELL_OFF
-      text.textContent = 'Notifiche bloccate'
+      text.textContent = 'bloccate dal browser'
       button.disabled = true
-      button.classList.remove('on')
+      button.setAttribute('aria-checked', 'false')
       return
     }
-    icon.innerHTML = notifyOn ? BELL : BELL_OFF
-    text.textContent = notifyOn ? 'Notifiche attive' : 'Notifiche spente'
-    button.classList.toggle('on', notifyOn)
-    button.setAttribute('aria-pressed', String(notifyOn))
+    text.textContent = notifyOn ? 'attive finché questa scheda resta aperta' : 'spente'
+    button.setAttribute('aria-checked', String(notifyOn))
   }
 
   const notify = (event) => {
@@ -453,20 +649,22 @@ export const PAIRING_PAGE = `<!doctype html>
     const token = localStorage.getItem(STORED) || $('token').value.trim()
     const list = $('events')
     if (!token) {
-      list.innerHTML = '<li class="empty">Serve il token di amministrazione</li>'
+      setEmpty(list, "Serve la chiave dell'Hub")
       return
     }
 
     try {
       const res = await fetch(BASE + '/events?limit=30', { headers: { authorization: 'Bearer ' + token } })
       if (!res.ok) {
-        list.innerHTML = '<li class="empty">Non autorizzato</li>'
+        setEmpty(list, 'Non autorizzato')
         return
       }
 
       const { events } = await res.json()
+      lastEvents = events
+      showLastNoise()
       if (events.length === 0) {
-        list.innerHTML = '<li class="empty">Ancora nessun rumore</li>'
+        setEmpty(list, 'Ancora nessun rumore')
         seeded = true
         return
       }
@@ -498,14 +696,14 @@ export const PAIRING_PAGE = `<!doctype html>
 
         const when = document.createElement('span')
         when.className = 'when'
-        when.textContent = clock(event.startedAt)
+        when.textContent = stamp(event.startedAt)
 
         li.append(what, peak, when)
         return li
       }))
       seeded = true
     } catch {
-      list.innerHTML = '<li class="empty">Hub non raggiungibile</li>'
+      setEmpty(list, 'Hub non raggiungibile')
     }
   }
 
@@ -531,7 +729,7 @@ export const PAIRING_PAGE = `<!doctype html>
   const setState = (text, kind) => {
     const el = $('listenState')
     el.textContent = text
-    el.className = 'state' + (kind ? ' ' + kind : '')
+    el.className = 'headline state' + (kind ? ' ' + kind : '')
     $('hero').classList.toggle('live', kind === 'live')
   }
 
@@ -548,9 +746,22 @@ export const PAIRING_PAGE = `<!doctype html>
     'Hub non raggiungibile',
   ]
 
+  // L'intestazione di Ascolta: la cameretta che si sta per ascoltare e se il
+  // suo Nursery Node risponde. Senza nessuna, resta il nome della pagina.
+  const showRoom = (nursery) => {
+    $('roomTitle').textContent = nursery ? nursery.name : 'CryLog'
+    $('roomDot').className = nursery && nursery.online ? 'dot on' : 'dot'
+    $('roomState').textContent = !nursery
+      ? 'nessun Nursery Node accoppiato'
+      : 'Nursery Node · ' + (nursery.online ? 'online' : 'offline')
+  }
+
+  let nurseryDevices = []
+
   const fillNurseries = (devices) => {
     const select = $('nursery')
     const nurseries = devices.filter((d) => d.role === 'nursery')
+    nurseryDevices = nurseries
     // La scelta sopravvive al ricaricamento: senza, riaprendo la pagina il
     // menu tornava in silenzio al primo della lista, che con due Nursery Node
     // vuol dire ascoltare la stanza sbagliata senza aver scelto niente.
@@ -566,6 +777,7 @@ export const PAIRING_PAGE = `<!doctype html>
     // Con un Nursery Node solo, scegliere non ha senso: il menu sparisce.
     select.hidden = nurseries.length < 2
     $('nurseryHint').hidden = select.hidden
+    showRoom(nurseries.find((d) => d.id === select.value))
 
     if (listening) return
 
@@ -602,7 +814,7 @@ export const PAIRING_PAGE = `<!doctype html>
     if (existing) return existing
 
     const admin = localStorage.getItem(STORED) || $('token').value.trim()
-    if (!admin) throw new Error("Serve l'admin token.")
+    if (!admin) throw new Error("Serve la chiave dell'Hub: scrivila nella scheda Dispositivi.")
 
     const codeRes = await fetch(BASE + '/pairing-codes', {
       method: 'POST',
@@ -695,7 +907,7 @@ export const PAIRING_PAGE = `<!doctype html>
     const fromDetector = detectorFresh()
     const levels = fromDetector ? detectorHistory : history
     const threshold = fromDetector ? detectorThreshold : null
-    const barColor = cssVar('--accent') || '#2f6fed'
+    const barColor = cssVar('--bar') || '#2f6fed'
     const overColor = cssVar('--danger') || '#c0362c'
 
     for (let i = 0; i < SLOTS; i++) {
@@ -1014,6 +1226,14 @@ export const PAIRING_PAGE = `<!doctype html>
   const toPercent = (thresholdDb) =>
     Math.round(Math.min(1, Math.max(0, (LEAST_SENSITIVE_DB - thresholdDb) / SPAN)) * 100)
 
+  // Il nome del preset se il valore è uno di quelli, altrimenti il valore
+  // stesso: un Nursery Node può annunciare una regolazione fuori dai preset.
+  const presetLabel = (presets, value, unit) => {
+    const preset = presets.find(([, v]) => v === value)
+    if (preset) return preset[0]
+    return unit === 's' ? Math.round(value / 1000) + ' s' : value + ' ms'
+  }
+
   const fillPresets = (id, presets, selected, onPick) => {
     $(id).replaceChildren(...presets.map(([label, value]) => {
       const button = document.createElement('button')
@@ -1049,6 +1269,10 @@ export const PAIRING_PAGE = `<!doctype html>
     $('detectionTitle').textContent = 'Rilevamento di ' + current.nurseryName
     $('sensitivity').value = toPercent(current.thresholdDb)
     $('sensitivityValue').textContent = toPercent(current.thresholdDb) + '%'
+    // La riga che resta in vista a sezione richiusa: le tre regolazioni a parole.
+    $('detectionSummary').textContent = 'sensibilità ' + toPercent(current.thresholdDb) + '%'
+      + ' · rumori brevi ignorati: ' + presetLabel(MIN_DURATION_PRESETS, current.minDurationMs, 'ms')
+      + ' · max 1 avviso ogni ' + presetLabel(COOLDOWN_PRESETS, current.cooldownMs, 's')
     fillPresets('minDuration', MIN_DURATION_PRESETS, current.minDurationMs,
       (value) => sendDetection({ minDurationMs: value }))
     fillPresets('cooldown', COOLDOWN_PRESETS, current.cooldownMs,
@@ -1068,6 +1292,8 @@ export const PAIRING_PAGE = `<!doctype html>
   // aspettare il giro di lettura dei dispositivi. E la scelta si ricorda.
   $('nursery').addEventListener('change', () => {
     localStorage.setItem(NURSERY, $('nursery').value)
+    showRoom(nurseryDevices.find((d) => d.id === $('nursery').value))
+    showLastNoise()
     showDetection()
 
     // Cambiare stanza mentre si ascolta chiude la sessione e ne apre una
@@ -1105,6 +1331,7 @@ export const PAIRING_PAGE = `<!doctype html>
   })
 
   refreshNotifyButton()
+  showTab()
   showPairBox()
   connectHub()
   drawChart()
@@ -1113,7 +1340,7 @@ export const PAIRING_PAGE = `<!doctype html>
 
   $('generate').addEventListener('click', async () => {
     const token = $('token').value.trim() || localStorage.getItem(STORED)
-    if (!token) return showError('Serve l\\'admin token.')
+    if (!token) return showError("Serve la chiave dell'Hub.")
 
     $('generate').disabled = true
     $('error').hidden = true
@@ -1126,7 +1353,7 @@ export const PAIRING_PAGE = `<!doctype html>
       const body = await res.json()
 
       if (!res.ok) {
-        showError(res.status === 401 ? 'Admin token non valido.' : 'Errore: ' + (body.error || res.status))
+        showError(res.status === 401 ? 'Chiave dell\\'Hub non valida.' : 'Errore: ' + (body.error || res.status))
         return
       }
 
