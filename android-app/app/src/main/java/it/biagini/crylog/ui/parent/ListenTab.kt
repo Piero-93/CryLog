@@ -138,11 +138,17 @@ fun ListenTab(
 
         // Righe e card che compaiono solo quando serve: se non c'è niente da
         // dire, la pagina comincia direttamente dallo stato.
-        Column(verticalArrangement = Arrangement.spacedBy(Space.Item)) {
+        val losesAlerts = checks.losesAlerts(Role.PARENT)
+        val disconnected = state.connection !is ConnectionState.Connected
+
+        // La colonna si emette solo se almeno una riga è visibile: vuota non
+        // occupa altezza, ma TabPage la conta lo stesso come elemento e ci
+        // mette due distanze di sezione attorno.
+        if (losesAlerts || muted || disconnected) Column(verticalArrangement = Arrangement.spacedBy(Space.Item)) {
             // Senza questi due gli avvisi si perdono in silenzio, e una riga
             // che si potesse scartare finirebbe scartata: sparisce da sola
             // quando il problema è risolto.
-            if (checks.losesAlerts(Role.PARENT)) {
+            if (losesAlerts) {
                 StickyNotice(
                     text = "Gli avvisi possono andare persi: c'è qualcosa da sistemare.",
                     severe = true,
@@ -161,7 +167,7 @@ fun ListenTab(
             // Il banner compare solo quando c'è qualcosa da fare: a connessione
             // buona lo stato lo dice già il pallino della testata, e una card che
             // ripete "tutto bene" ruba spazio a quello che serve davvero.
-            if (state.connection !is ConnectionState.Connected) {
+            if (disconnected) {
                 ConnectionBanner(state.connection, onReconnect)
             }
         }
