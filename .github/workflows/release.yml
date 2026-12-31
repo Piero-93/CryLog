@@ -1,12 +1,22 @@
 name: Release
 
-# Solo su tag: una release e' un atto deliberato, non l'effetto collaterale di
-# un push. Il tag decide anche il numero di versione, cosi' l'APK non puo'
-# dichiarare una versione diversa da quella della release che lo contiene.
+# Una release parte solo da un tag: è un atto deliberato, non l'effetto
+# collaterale di un push. Il tag decide anche il numero di versione, così
+# l'APK non può dichiarare una versione diversa da quella della release che lo
+# contiene.
+#
+# L'avvio manuale costruisce solo un'anteprima: lo stesso APK firmato, dal
+# branch scelto, senza tag, release né immagine. Serve a provare un telefono
+# vero senza perdere il pairing, cosa che un build di debug (altra firma, niente
+# Firebase) non permette. Sta in questo file e non in uno a parte perché il
+# versionCode è il numero di run, e Android rifiuta un aggiornamento con
+# versionCode minore: con due workflow, due contatori diversi bloccherebbero la
+# release successiva a un'anteprima.
 on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -15,6 +25,7 @@ permissions:
 jobs:
   hub:
     name: Immagine dell'Hub
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -60,7 +71,12 @@ jobs:
       - name: Versione dal tag
         id: version
         run: |
-          echo "name=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          # Un'anteprima non ha tag: la versione dice da quale commit viene.
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            echo "name=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=preview-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          fi
           # Un intero che cresce sempre: Android rifiuta di installare un
           # aggiornamento con versionCode minore o uguale al precedente.
           echo "code=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
@@ -101,13 +117,28 @@ jobs:
             -PcrylogVersionName="${{ steps.version.outputs.name }}" \
             -PcrylogVersionCode="${{ steps.version.outputs.code }}"
 
-      - name: Allega alla release
+      - name: Pacchetto
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.version.outputs.name }}
         run: |
           APK=$(find android-app/app/build/outputs/apk/release -name '*.apk' | head -1)
           cp "$APK" "crylog-$VERSION.apk"
+
+      # Per un'anteprima è l'unico risultato: si scarica con `gh run download`.
+      # Pochi giorni bastano.
+      - uses: actions/upload-artifact@v5
+        if: github.ref_type != 'tag'
+        with:
+          name: crylog-preview
+          path: crylog-*.apk
+          retention-days: 3
+
+      - name: Allega alla release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.name }}
+        run: |
           gh release create "$GITHUB_REF_NAME" --generate-notes --title "CryLog $VERSION" || true
           gh release upload "$GITHUB_REF_NAME" "crylog-$VERSION.apk" --clobber
 
