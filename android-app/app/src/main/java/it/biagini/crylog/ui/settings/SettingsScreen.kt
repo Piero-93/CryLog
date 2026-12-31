@@ -29,15 +29,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -48,10 +52,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import it.biagini.crylog.core.Role
 import it.biagini.crylog.core.UpdateState
-import it.biagini.crylog.ui.SettingsCard
+import it.biagini.crylog.ui.IconBadge
+import it.biagini.crylog.ui.ListDivider
+import it.biagini.crylog.ui.ListGroup
+import it.biagini.crylog.ui.ListRow
+import it.biagini.crylog.ui.ScreenTitle
 import it.biagini.crylog.ui.Section
 import it.biagini.crylog.ui.Space
 import it.biagini.crylog.ui.TabPage
@@ -93,10 +103,10 @@ fun SettingsScreen(
     var confirmingUnpair by rememberSaveable { mutableStateOf(false) }
 
     TabPage(modifier) {
-        Text("Impostazioni", style = MaterialTheme.typography.headlineSmall)
+        ScreenTitle("Impostazioni")
 
         Section("Da sistemare") {
-            SettingsCard {
+            ListGroup {
                 StatusRow(
                     title = "Non disturbare",
                     ok = checks.dndGranted,
@@ -107,6 +117,7 @@ fun SettingsScreen(
                 )
 
                 if (checks.batteryMatters(role, continuousListening)) {
+                    ListDivider()
                     StatusRow(
                         title = "Batteria",
                         ok = checks.batteryExempt,
@@ -118,6 +129,7 @@ fun SettingsScreen(
                 }
 
                 if (checks.autostartMatters(role)) {
+                    ListDivider()
                     StatusRow(
                         title = "Avvio automatico",
                         ok = !checks.autostartPending,
@@ -146,42 +158,46 @@ fun SettingsScreen(
                 }.getOrNull()
             }
 
-            SettingsCard {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text("Versione installata", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        version ?: "sconosciuta",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                if (update is UpdateState.None) {
-                    Text(
-                        "Nessun aggiornamento da installare.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+            ListGroup {
+                ListRow(
+                    icon = Icons.Default.SystemUpdate,
+                    title = "Versione installata",
+                    description = if (update is UpdateState.None) "Nessun aggiornamento da installare." else null,
+                    trailing = {
+                        // Il numero in un chip: è un'etichetta, non un valore da
+                        // confrontare con le righe che gli stanno sopra.
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                        ) {
+                            Text(
+                                version ?: "sconosciuta",
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
+                    },
+                )
             }
 
             UpdateCard(state = update, onInstall = onInstallUpdate, warning = updateWarning)
         }
 
         Section("Dispositivo") {
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.Tight)) {
-                TextButton(
+            ListGroup {
+                ListRow(
+                    icon = Icons.Default.SwapHoriz,
+                    title = "Cambia ruolo",
                     onClick = { if (roleChangeWarning != null) confirmingRoleChange = true else onChangeRole() },
-                ) { Text("Cambia ruolo") }
-                TextButton(
+                )
+                ListDivider()
+                ListRow(
+                    icon = Icons.Default.LinkOff,
+                    title = "Scollega",
+                    destructive = true,
                     onClick = { confirmingUnpair = true },
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error,
-                    ),
-                ) { Text("Scollega") }
+                )
             }
         }
     }
@@ -241,14 +257,24 @@ private fun StatusRow(
     onSecondary: () -> Unit = {},
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(Space.Item),
+        modifier = Modifier.fillMaxWidth().padding(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Icon(
-            imageVector = if (ok) Icons.Default.CheckCircle else Icons.Default.WarningAmber,
-            contentDescription = if (ok) "A posto" else "Da sistemare",
-            tint = if (ok) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error,
-            modifier = Modifier.size(24.dp),
+        // Il cerchio colorato si aggiunge all'icona e al testo, non li sostituisce:
+        // chi non distingue verde e rosso ha comunque la forma e le parole.
+        IconBadge(
+            icon = if (ok) Icons.Default.CheckCircle else Icons.Default.WarningAmber,
+            container = if (ok) {
+                MaterialTheme.colorScheme.tertiaryContainer
+            } else {
+                MaterialTheme.colorScheme.errorContainer
+            },
+            content = if (ok) {
+                MaterialTheme.colorScheme.onTertiaryContainer
+            } else {
+                MaterialTheme.colorScheme.onErrorContainer
+            },
+            modifier = Modifier.semantics { contentDescription = if (ok) "A posto" else "Da sistemare" },
         )
 
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.Tight)) {

@@ -39,6 +39,11 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Hearing
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
@@ -62,12 +67,14 @@ import androidx.compose.material3.Text
  * Un enum condiviso fra i due ruoli: Parent Node e Nursery Node scelgono
  * quali mostrare, e "Impostazioni" è la stessa scheda per tutti e due.
  */
-enum class AppTab(val label: String, val icon: ImageVector) {
-    LISTEN("Ascolta", Icons.Default.Hearing),
-    MONITOR("Monitoraggio", Icons.Default.Mic),
-    ALERTS("Notifiche", Icons.Default.Notifications),
-    EVENTS("Eventi", Icons.Default.History),
-    SETTINGS("Impostazioni", Icons.Default.Settings),
+enum class AppTab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector) {
+    // Piena quando la scheda è scelta, a contorno quando no: l'indicatore
+    // tonale da solo, su un telefono con poca luce, è facile da non vedere.
+    LISTEN("Ascolta", Icons.Outlined.Hearing, Icons.Default.Hearing),
+    MONITOR("Monitoraggio", Icons.Outlined.Mic, Icons.Default.Mic),
+    ALERTS("Notifiche", Icons.Outlined.Notifications, Icons.Default.Notifications),
+    EVENTS("Eventi", Icons.Outlined.History, Icons.Default.History),
+    SETTINGS("Impostazioni", Icons.Outlined.Settings, Icons.Default.Settings),
 }
 
 /**
@@ -118,7 +125,10 @@ fun AppScaffold(
                         val icon = @Composable {
                             // Senza descrizione: l'etichetta c'è già, e TalkBack
                             // leggerebbe il nome della scheda due volte.
-                            Icon(imageVector = tab.icon, contentDescription = null)
+                            Icon(
+                                imageVector = if (tab == selected) tab.selectedIcon else tab.icon,
+                                contentDescription = null,
+                            )
                         }
                         if (tab in badged) {
                             BadgedBox(

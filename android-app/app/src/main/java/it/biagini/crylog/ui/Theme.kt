@@ -25,11 +25,13 @@
 package it.biagini.crylog.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 
 /**
  * La palette di CryLog, costruita sull'indigo dell'icona.
@@ -125,6 +127,22 @@ private val DarkColors = darkColorScheme(
     outline = Color(0xFF8E9099),
     outlineVariant = Color(0xFF44474F),
 )
+
+/**
+ * L'ambra: il tono caldo dei rumori e di ciò che chiede attenzione senza
+ * essere un guasto.
+ *
+ * Material 3 non ha un quarto colore di accento, e rosso e verde sono già
+ * presi dai significati "non funziona" e "funziona". Un rumore in cameretta non
+ * è né l'uno né l'altro: è una cosa da guardare, e l'ambra lo dice senza far
+ * pensare a un errore. Le coppie sono scelte per tenere il contrasto del testo
+ * sopra 4,5:1 in entrambi i temi.
+ */
+val ColorScheme.amberContainer: Color
+    get() = if (background.luminance() > 0.5f) Color(0xFFFFE3B0) else Color(0xFF4F3B10)
+
+val ColorScheme.onAmberContainer: Color
+    get() = if (background.luminance() > 0.5f) Color(0xFF3B2A00) else Color(0xFFFFE0A6)
 
 @Composable
 fun CryLogTheme(

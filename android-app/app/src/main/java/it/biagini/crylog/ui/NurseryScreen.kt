@@ -30,7 +30,12 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -241,8 +246,14 @@ fun NurseryScreen(
                     if (armed) {
                         StopButton("Interrompi", onClick)
                     } else {
-                        Button(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-                            Text("Avvia il monitoraggio")
+                        Button(
+                            onClick = onClick,
+                            modifier = Modifier.fillMaxWidth().height(64.dp),
+                            shape = MaterialTheme.shapes.extraLarge,
+                        ) {
+                            Icon(Icons.Default.Mic, contentDescription = null, modifier = Modifier.size(24.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Text("Avvia il monitoraggio", style = MaterialTheme.typography.titleMedium)
                         }
                     }
                 }

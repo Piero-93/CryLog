@@ -30,9 +30,17 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.Snooze
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -104,7 +112,7 @@ fun SnoozeCard(
                 "Il Nursery Node fermato o sparito ti avvisa comunque.",
             modifier = modifier,
         ) {
-            OutlinedButton(onClick = onResume) { Text("Riattiva") }
+            FilledTonalButton(onClick = onResume) { Text("Riattiva") }
         }
         return
     }
@@ -112,10 +120,20 @@ fun SnoozeCard(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(Space.Item)) {
-            Text("Non ricevere gli avvisi di rumore per", style = MaterialTheme.typography.bodyMedium)
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(Space.Item)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.Item),
+            ) {
+                IconBadge(
+                    icon = Icons.Default.NotificationsOff,
+                    container = MaterialTheme.colorScheme.secondaryContainer,
+                    content = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+                Text("Non ricevere gli avvisi di rumore per", style = MaterialTheme.typography.titleSmall)
+            }
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(Space.Tight),
                 verticalArrangement = Arrangement.spacedBy(Space.Tight),
@@ -125,6 +143,13 @@ fun SnoozeCard(
                         selected = false,
                         onClick = { onSnooze(option) },
                         label = { Text(option.label) },
+                        leadingIcon = {
+                            Icon(Icons.Default.Snooze, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize))
+                        },
+                        border = null,
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        ),
                     )
                 }
             }
