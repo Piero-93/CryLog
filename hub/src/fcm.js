@@ -100,7 +100,10 @@ const RETRY_DELAY_MS = 1_000
 // leggono dal corpo dell'errore e non dal solo codice HTTP: un 403 può essere
 // una service account senza permessi, e dimenticare per quello il token di un
 // Parent Node lo lascerebbe senza push anche dopo aver sistemato il progetto.
-const DEAD_TOKEN_STATUSES = new Set(['UNREGISTERED', 'INVALID_ARGUMENT'])
+// INVALID_ARGUMENT non c'è di proposito: può essere un messaggio malformato per
+// un nostro errore, e azzererebbe i token di tutti i genitori. Conta solo se i
+// dettagli dicono UNREGISTERED.
+const DEAD_TOKEN_STATUSES = new Set(['UNREGISTERED', 'NOT_FOUND'])
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 

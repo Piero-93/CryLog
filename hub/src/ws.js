@@ -37,9 +37,16 @@ import {
 
 // Quanto un orario di un evento rumore può discostarsi dall'ora dell'Hub. Largo
 // apposta: un telefono con l'orologio sbagliato di qualche ora deve poter
-// ancora dare l'allarme, ma un valore di anni fa o del 2099 è un errore del
-// client e finirebbe nello storico a falsare l'ordine degli eventi.
+// ancora dare l'allarme con i suoi orari, ma un valore di anni fa o del 2099 è
+// un errore del client e falserebbe l'ordine dello storico: in quel caso si usa
+// l'ora dell'Hub.
 const NOISE_TIME_MARGIN_MS = 24 * 60 * 60_000
+
+// Giri di ping senza risposta prima di chiudere un socket. Uno solo
+// chiuderebbe, e per un Nursery Node annuncerebbe come sparito, un telefono che
+// sta cambiando rete: serve la stessa tolleranza di tre battiti di
+// offlineAfterMs. Qualunque messaggio ricevuto azzera il conto.
+const MAX_MISSED_PINGS = 3
 
 const rejectUpgrade = (socket, status, reason) => {
   socket.write(`HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\n\r\n`)
@@ -76,14 +83,16 @@ export function attachWebSocket({ server, db, config, registry, fcm, log = conso
     const token = bearerToken(req) ?? url.searchParams.get('token')
     if (!token) return rejectUpgrade(socket, 401, 'Unauthorized')
 
-    // Stesso conteggio dei token sbagliati dell'HTTP: provarli sulla WebSocket
-    // non deve essere un modo per aggirare il limite.
-    const ip = clientIp(req, limits.trustProxy)
-    if (limits.authFailures.isLimited(ip)) return rejectUpgrade(socket, 429, 'Too Many Requests')
-
     const device = db.findDeviceByTokenHash(hashSecret(token))
     if (!device) {
-      limits.authFailures.hit(ip)
+      // Stesso conteggio dei token sbagliati dell'HTTP, perché provarli sulla
+      // WebSocket non sia un modo per aggirare il limite. Si conta solo dopo
+      // aver verificato: un token valido non riceve mai 429, altrimenti un
+      // attaccante che condivide l'indirizzo (dietro il proxy sono tutti uguali)
+      // terrebbe fuori anche il Nursery Node.
+      if (!limits.authFailures.hit(clientIp(req, limits.trustProxy))) {
+        return rejectUpgrade(socket, 429, 'Too Many Requests')
+      }
       return rejectUpgrade(socket, 401, 'Unauthorized')
     }
 
@@ -192,7 +201,7 @@ export function attachWebSocket({ server, db, config, registry, fcm, log = conso
 
     ws.on('message', (raw) => {
       // Qualunque traffico prova che il socket è vivo, non solo il pong.
-      ws.isAlive = true
+      ws.missedPings = 0
       // Un errore in un messaggio (database, bug) non deve uscire dall'handler:
       // un'eccezione non gestita qui abbatterebbe l'Hub per tutti i telefoni.
       try {
@@ -208,10 +217,10 @@ export function attachWebSocket({ server, db, config, registry, fcm, log = conso
       }
     })
 
-    ws.isAlive = true
+    ws.missedPings = 0
     connectionOf.set(ws, connection)
     ws.on('pong', () => {
-      ws.isAlive = true
+      ws.missedPings = 0
       connection.lastSeenAt = now()
     })
 
@@ -247,14 +256,20 @@ export function attachWebSocket({ server, db, config, registry, fcm, log = conso
           connection.send(error('role_not_allowed'))
           return
         }
-        const outOfRange = (at) => Math.abs(at - now()) > NOISE_TIME_MARGIN_MS
-        if (outOfRange(message.startedAt)) {
-          connection.send(error('invalid_started_at'))
-          return
-        }
-        if (message.endedAt !== null && (message.endedAt < message.startedAt || outOfRange(message.endedAt))) {
+        if (message.endedAt !== null && message.endedAt < message.startedAt) {
+          log.warn(`evento rumore di "${device.name}" (${device.id}) con endedAt prima di startedAt, scartato`)
           connection.send(error('invalid_ended_at'))
           return
+        }
+        // Un orologio sballato non deve far perdere l'allarme: con orari fuori
+        // margine l'avviso parte lo stesso, con l'ora dell'Hub al posto di
+        // quella del telefono.
+        const outOfRange = (at) => Math.abs(at - now()) > NOISE_TIME_MARGIN_MS
+        let { startedAt, endedAt } = message
+        if (outOfRange(startedAt) || (endedAt !== null && outOfRange(endedAt))) {
+          log.warn(`orari dell'evento rumore di "${device.name}" (${device.id}) fuori margine, uso l'ora dell'Hub`)
+          startedAt = now()
+          if (endedAt !== null) endedAt = startedAt
         }
         // Oltre il limite l'evento si scarta: un client impazzito altrimenti
         // manderebbe una push a ogni genitore per ognuno dei suoi messaggi.
@@ -269,8 +284,8 @@ export function attachWebSocket({ server, db, config, registry, fcm, log = conso
         const event = {
           id: generateDeviceId(),
           nurseryId: device.id,
-          startedAt: message.startedAt,
-          endedAt: message.endedAt,
+          startedAt,
+          endedAt,
           peakDb: message.peakDb,
           createdAt: connection.lastSeenAt,
         }
@@ -375,20 +390,20 @@ export function attachWebSocket({ server, db, config, registry, fcm, log = conso
   // Il ping tiene vive le connessioni attraverso i NAT e aggiorna lastSeenAt
   // anche quando il device non ha nulla da dire.
   //
-  // Chi non ha risposto al ping del giro precedente è un socket morto (telefono
+  // Chi non ha risposto agli ultimi MAX_MISSED_PINGS ping è un socket morto (telefono
   // spento, rete caduta senza FIN) e va chiuso, per qualunque ruolo: il
   // watchdog guarda solo i Nursery Node, e i socket dei Parent Node morti
   // restavano nel registro per sempre, a ricevere broadcast nel vuoto.
   const heartbeat = setInterval(() => {
     for (const client of wss.clients) {
       if (client.readyState !== client.OPEN) continue
-      if (client.isAlive === false) {
+      if ((client.missedPings ?? 0) >= MAX_MISSED_PINGS) {
         const connection = connectionOf.get(client)
         if (connection) connection.closedBy = 'timeout'
         client.terminate()
         continue
       }
-      client.isAlive = false
+      client.missedPings = (client.missedPings ?? 0) + 1
       client.ping()
     }
   }, config.heartbeatIntervalMs)

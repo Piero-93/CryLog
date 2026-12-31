@@ -117,10 +117,14 @@ export function createHttpHandler({ db, config, adminToken, registry, log, start
         device: token ? db.findDeviceByTokenHash(hashSecret(token)) : null,
         admin: token !== null && constantTimeEquals(token, adminToken),
       }
+      // Un token valido non paga mai per i tentativi sbagliati di altri: dietro
+      // `tailscale serve` tutti i client hanno lo stesso indirizzo, e un limite
+      // che colpisse anche chi ha il token giusto lascerebbe fuori casa un
+      // attaccante e un Nursery Node insieme. Il fallimento si conta solo qui,
+      // dopo aver verificato.
+      result.limited = !!token && !result.device && !result.admin &&
+        !limits.authFailures.hit(clientIp(req, limits.trustProxy))
       verdicts.set(req, result)
-      if (token && !result.device && !result.admin) {
-        limits.authFailures.hit(clientIp(req, limits.trustProxy))
-      }
     }
     return result
   }
@@ -141,9 +145,9 @@ export function createHttpHandler({ db, config, adminToken, registry, log, start
     const method = req.method
     const ip = clientIp(req, limits.trustProxy)
 
-    // Un indirizzo che ha già sbagliato troppi token non arriva nemmeno a
-    // far confrontare quello nuovo: è il punto di tutto il limite.
-    if (req.headers.authorization !== undefined && limits.authFailures.isLimited(ip)) {
+    // Il token si verifica sempre per primo (vedi `verdict`): 429 solo a chi ne
+    // presenta uno sbagliato oltre il limite, mai a chi ne ha uno valido.
+    if (req.headers.authorization !== undefined && verdict(req).limited) {
       return tooManyRequests(res)
     }
 

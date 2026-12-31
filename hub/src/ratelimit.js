@@ -52,13 +52,6 @@ export function createRateLimiter({ max, windowMs = 60_000, now = Date.now } = {
       return entry.count <= max
     },
 
-    /** Dice se la chiave ha già esaurito il limite, senza contare niente. */
-    isLimited(key) {
-      if (max === undefined) return false
-      const entry = live(key, now())
-      return entry !== null && entry.count >= max
-    },
-
     get size() { return entries.size },
   }
 }

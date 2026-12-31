@@ -217,15 +217,22 @@ test('un 403 non fa dimenticare il token del telefono', async () => {
   assert.equal(await sender.send('token', 'e1'), true, 'può essere una misconfigurazione del progetto')
 })
 
-test('UNREGISTERED e INVALID_ARGUMENT letti dal corpo fanno dimenticare il token', async () => {
+test('UNREGISTERED letto dal corpo fa dimenticare il token', async () => {
   for (const error of [
     { status: 'NOT_FOUND', details: [{ errorCode: 'UNREGISTERED' }] },
-    { status: 'INVALID_ARGUMENT' },
+    { status: 'INVALID_ARGUMENT', details: [{ errorCode: 'UNREGISTERED' }] },
+    { status: 'UNREGISTERED' },
   ]) {
     const { fetchImpl } = fakeGoogle(() => failure(400, error))
     const sender = createFcmSender({ credentials, fetchImpl, log: quiet })
-    assert.equal(await sender.send('token', 'e1'), false)
+    assert.equal(await sender.send('token', 'e1'), false, JSON.stringify(error))
   }
+})
+
+test('INVALID_ARGUMENT da solo non fa dimenticare il token: può essere un nostro messaggio malformato', async () => {
+  const { fetchImpl } = fakeGoogle(() => failure(400, { status: 'INVALID_ARGUMENT', message: 'bad payload' }))
+  const sender = createFcmSender({ credentials, fetchImpl, log: quiet })
+  assert.equal(await sender.send('token', 'e1'), true)
 })
 
 test('un 400 con un altro motivo non fa dimenticare il token', async () => {

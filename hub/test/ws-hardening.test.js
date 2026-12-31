@@ -172,16 +172,36 @@ test('se il salvataggio dell\'evento fallisce l\'allarme arriva lo stesso', asyn
   }
 })
 
-test('un Parent Node che non risponde al ping viene chiuso', async () => {
-  const h = await startHub({ config: { heartbeatIntervalMs: 40 } })
+test('un Parent Node che non risponde ai ping viene chiuso, ma non al primo', async () => {
+  const h = await startHub({ config: { heartbeatIntervalMs: 100 } })
   try {
     const parent = await h.pair('parent', 'Morto')
     const client = await h.open(parent.token, { autoPong: false })
     await client.next('welcome')
+    const startedAt = Date.now()
     await once(client.ws, 'close')
+    // Tre ping senza risposta e poi la chiusura al giro successivo: oltre tre
+    // intervalli, non uno solo.
+    assert.ok(Date.now() - startedAt >= 300, `chiuso troppo presto: ${Date.now() - startedAt}ms`)
     // Il close lato client precede quello lato Hub: si dà un attimo di margine.
     await new Promise((resolve) => setTimeout(resolve, 50))
     assert.equal(h.hub.registry.size, 0, 'il socket morto lascia il registro')
+  } finally {
+    await h.stop()
+  }
+})
+
+test('qualunque messaggio azzera il conto dei ping mancati', async () => {
+  const h = await startHub({ config: { heartbeatIntervalMs: 60 } })
+  try {
+    const parent = await h.pair('parent', 'Silenzioso ma vivo')
+    const client = await h.open(parent.token, { autoPong: false })
+    await client.next('welcome')
+    const keepAlive = setInterval(() => client.ws.send(JSON.stringify({ type: 'heartbeat' })), 60)
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    clearInterval(keepAlive)
+    assert.equal(client.ws.readyState, RawWebSocket.OPEN, 'chi parla non è morto anche senza pong')
+    client.ws.close()
   } finally {
     await h.stop()
   }

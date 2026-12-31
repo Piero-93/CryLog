@@ -274,6 +274,14 @@ tailscale serve --bg --set-path=/crylog 8080
 
 Traefik needs its `StripPrefix` middleware; without it the Hub answers 404 to everything.
 
+`CRYLOG_TRUST_PROXY=1` tells the Hub to take the client address for its rate limits from the last
+`X-Forwarded-For` value, the one the proxy adds. The provided `docker-compose.yml` sets it, since the
+Hub sits behind the Tailscale sidecar. Two cautions. With **two proxies in a chain** the last value is
+the inner proxy, so every client looks the same again: the limits still work, they are just shared.
+With **no proxy in front** leave it unset, because then the header is written by the client and can be
+forged to dodge the limit; a forged address can never lock out someone with a valid token, since
+valid tokens are exempt from the wrong-token limit.
+
 Three things sink this setup, always the same three:
 
 - **The redirect from `/crylog` to `/crylog/` is not decoration.** Without the trailing slash the
@@ -382,9 +390,9 @@ Everything is an environment variable; there is no configuration file.
 | `CRYLOG_WATCHDOG_TICK_MS` | `15000` | how often the watchdog looks |
 | `CRYLOG_PAIRING_TTL_MS` | `600000` | pairing code lifetime |
 | `CRYLOG_PAIR_ATTEMPTS_PER_MIN` | `10` | attempts on `/pair` and `/pairing-codes/verify` per address per minute, shared between the two; past it the Hub answers 429 |
-| `CRYLOG_AUTH_FAILURES_PER_MIN` | `20` | requests with a wrong token per address per minute, HTTP and WebSocket together; past it that address gets 429 until the minute is over, even with a right token |
+| `CRYLOG_AUTH_FAILURES_PER_MIN` | `20` | requests with a wrong token per address per minute, HTTP and WebSocket together; past it that address gets 429 until the minute is over. Only wrong tokens are counted and refused: a valid device or admin token never gets a 429 from this limit, because behind a proxy a whole household shares one address |
 | `CRYLOG_NOISE_EVENTS_PER_MIN` | `30` | noise events per Nursery Node per minute; the rest are dropped |
-| `CRYLOG_TRUST_PROXY` | unset | set to `1` behind a reverse proxy that adds `X-Forwarded-For`, so the limits count real clients and not the proxy. Leave it unset otherwise: the header is the client's to write |
+| `CRYLOG_TRUST_PROXY` | unset (`1` in the provided `docker-compose.yml`) | set to `1` behind a reverse proxy that adds `X-Forwarded-For`, so the limits count real clients and not the proxy. See the note under the reverse proxy section |
 | `CRYLOG_FCM_CREDENTIALS` | unset | path to the Firebase service account. Absent means no push, and the Hub says so |
 | `CRYLOG_VERSION` | `dev` | what `/health` reports as its version |
 
@@ -418,7 +426,7 @@ Over the WebSocket, from a device:
 | Message | Payload |
 |---|---|
 | `heartbeat` | — |
-| `noise` | `startedAt`, optional `endedAt`, optional `peakDb`. `endedAt` before `startedAt`, or either more than a day away from the Hub's clock, is refused with `invalid_ended_at` or `invalid_started_at` |
+| `noise` | `startedAt`, optional `endedAt`, optional `peakDb`. `endedAt` before `startedAt`, is refused with `invalid_ended_at`. Times more than a day away from the Hub's clock do not lose the alert: it goes out with the Hub's own time, and the Hub logs a warning |
 | `signal` | `to`, `payload` — WebRTC offer, answer or ICE candidate, opaque to the Hub |
 | `fcm-token` | `token` |
 | `detection` | Nursery Node only: `thresholdDb` (−60 to −5), `minDurationMs` (100–10000), `cooldownMs` (5000–3600000), optional `changedBy` |
