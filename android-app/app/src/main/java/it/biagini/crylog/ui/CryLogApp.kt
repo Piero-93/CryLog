@@ -522,6 +522,13 @@ private fun SessionScreen(
 
             DndAccessCard()
 
+            val mutedUntil by viewModel.alertsMutedUntil.collectAsStateWithLifecycle()
+            SnoozeCard(
+                mutedUntil = mutedUntil,
+                onSnooze = viewModel::snoozeAlerts,
+                onResume = viewModel::resumeAlerts,
+            )
+
             // Il banner compare solo quando c'e' qualcosa da fare: a connessione
             // buona lo stato lo dice gia' il pallino della testata, e una card che
             // ripete "tutto bene" ruba spazio a quello che serve davvero.

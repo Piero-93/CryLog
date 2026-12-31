@@ -50,6 +50,13 @@ class CryLogMessagingService : FirebaseMessagingService() {
             "noise" -> {
                 val eventId = message.data["eventId"] ?: return
 
+                // La push arriva comunque, per scelta: l'Hub non sa chi ha
+                // sospeso gli avvisi. Si scarta qui, senza notifica né vibrazione.
+                if (store.alertsMuted) {
+                    Log.d(TAG, "avviso sospeso, push scartata")
+                    return
+                }
+
                 // Se il WebSocket ha già consegnato questo evento, la push è
                 // arrivata seconda e non deve far vibrare una seconda volta.
                 if (!SeenEvents.markSeen(eventId)) {

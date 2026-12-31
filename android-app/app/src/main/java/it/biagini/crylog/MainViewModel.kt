@@ -28,6 +28,7 @@ import android.app.Application
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import it.biagini.crylog.core.AlertSnooze
 import it.biagini.crylog.core.ConnectionState
 import it.biagini.crylog.core.DetectionSettings
 import it.biagini.crylog.core.HubMessage
@@ -58,6 +59,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.ZoneId
 import it.biagini.crylog.parent.AlertState
 
 sealed interface UiState {
@@ -458,6 +460,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         when (message) {
             is HubMessage.Noise -> {
                 if (!alerts) return
+                // Prima di segnare l'evento come visto: la sospensione vale per
+                // ogni percorso, e la push dello stesso evento non deve poterla
+                // aggirare.
+                if (store.alertsMuted) {
+                    Log.d(TAG, "avviso sospeso, scartato")
+                    return
+                }
                 if (!SeenEvents.markSeen(message.id)) return
                 notifier.notifyNoise(message.id, untilDismissed = store.insistOnAlert)
                 alerter.alert(
@@ -741,6 +750,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setInsist(enabled: Boolean) { store.insistOnAlert = enabled }
+
+    private val _alertsMutedUntil = MutableStateFlow(store.alertsMutedUntil)
+
+    /** Fino a quando gli avvisi di rumore sono sospesi (0 = mai). */
+    val alertsMutedUntil: StateFlow<Long> = _alertsMutedUntil.asStateFlow()
+
+    fun snoozeAlerts(option: AlertSnooze.Option) {
+        val until = AlertSnooze.until(option, System.currentTimeMillis(), ZoneId.systemDefault())
+        store.alertsMutedUntil = until
+        _alertsMutedUntil.value = until
+    }
+
+    fun resumeAlerts() {
+        store.alertsMutedUntil = 0L
+        _alertsMutedUntil.value = 0L
+    }
 
     /** Fa sentire al genitore com'è l'avviso, prima che serva davvero. */
     fun testAlert() = alerter.alert(vibrate = store.vibrateOnAlert, flash = store.flashOnAlert)
