@@ -30,9 +30,37 @@ import { sendApk } from './update.js'
 
 const MAX_BODY_BYTES = 8 * 1024
 
+// Intestazioni della pagina che l'Hub serve. La CSP ammette gli script e gli
+// stili inline perché la pagina è un unico documento che li porta con sé
+// (ui.js), ma niente di esterno: l'unica rete è l'Hub stesso, in fetch e in
+// WebSocket. `ws:` e `wss:` sono elencati a parte perché alcuni browser non
+// fanno coprire la WebSocket di stessa origine da 'self'. `frame-ancestors`
+// impedisce di incorniciare la pagina in un sito altrui, dove un clic
+// sovrapposto potrebbe far creare un codice di pairing.
+const PAGE_HEADERS = {
+  'content-type': 'text/html; charset=utf-8',
+  'x-content-type-options': 'nosniff',
+  'cache-control': 'no-store',
+  'content-security-policy': [
+    "default-src 'none'",
+    "script-src 'unsafe-inline'",
+    "style-src 'unsafe-inline'",
+    'img-src data:',
+    "media-src 'self' blob:",
+    "connect-src 'self' ws: wss:",
+    "frame-ancestors 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join('; '),
+}
+
 const send = (res, status, payload) => {
   const body = JSON.stringify(payload)
-  res.writeHead(status, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) })
+  res.writeHead(status, {
+    'content-type': 'application/json',
+    'content-length': Buffer.byteLength(body),
+    'x-content-type-options': 'nosniff',
+  })
   res.end(body)
 }
 
@@ -51,7 +79,14 @@ const readJsonBody = (req) => new Promise((resolve) => {
   req.on('end', () => {
     if (chunks.length === 0) return resolve({ ok: true, body: {} })
     try {
-      resolve({ ok: true, body: JSON.parse(Buffer.concat(chunks).toString('utf8')) })
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+      // I gestori leggono i campi con la destrutturazione: un `null`, un numero
+      // o un array li farebbero lanciare, e il client riceverebbe un 500 per un
+      // errore che è suo.
+      if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+        return resolve({ ok: false, error: 'invalid_json' })
+      }
+      resolve({ ok: true, body })
     } catch {
       resolve({ ok: false, error: 'invalid_json' })
     }
@@ -79,12 +114,17 @@ export function createHttpHandler({ db, config, adminToken, registry, log, start
   }
 
   return async function handle(req, res) {
-    const url = new URL(req.url, 'http://localhost')
+    let url
+    try {
+      url = new URL(req.url, 'http://localhost')
+    } catch {
+      return send(res, 400, { error: 'bad_request' })
+    }
     const path = url.pathname
     const method = req.method
 
     if (method === 'GET' && (path === '/' || path === '/index.html')) {
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+      res.writeHead(200, PAGE_HEADERS)
       res.end(PAIRING_PAGE)
       return
     }
@@ -193,7 +233,12 @@ export function createHttpHandler({ db, config, adminToken, registry, log, start
 
     if (method === 'DELETE' && path.startsWith('/devices/')) {
       if (!isAdmin(req)) return send(res, 401, { error: 'unauthorized' })
-      const id = decodeURIComponent(path.slice('/devices/'.length))
+      let id
+      try {
+        id = decodeURIComponent(path.slice('/devices/'.length))
+      } catch {
+        return send(res, 400, { error: 'bad_request' })
+      }
       if (!db.deleteDevice(id)) return send(res, 404, { error: 'not_found' })
 
       // Un dispositivo revocato non deve restare collegato: il token non vale
