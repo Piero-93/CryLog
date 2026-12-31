@@ -115,6 +115,7 @@ class WebRtcTransport(
     // indipendente dagli altri e si assegna per intero.
 
     // --- Media del Nursery Node: uno solo, per tutti gli ascoltatori ---
+    private val roomLock = Any()
     @Volatile private var roomAudio: AudioTrack? = null
     @Volatile private var roomAudioSource: AudioSource? = null
     @Volatile private var roomVideo: VideoTrack? = null
@@ -218,15 +219,21 @@ class WebRtcTransport(
         val factory = WebRtcFactory.get(context)
         val listener = Listener(peerId)
         val pc = createConnection(listener) ?: return
-        listeners[peerId] = listener
 
         // Il microfono si apre una volta sola e la sua traccia va a tutti: una
         // seconda cattura sullo stesso microfono è fragile, e comunque inutile
         // visto che il suono sarebbe identico.
-        val audio = roomAudio ?: run {
-            val source = factory.createAudioSource(MediaConstraints())
-            roomAudioSource = source
-            factory.createAudioTrack("audio", source).also { roomAudio = it }
+        //
+        // Registrazione dell'ascoltatore e lettura della traccia stanno sotto lo
+        // stesso lock di [releaseRoomAudio]: altrimenti l'ultimo che se ne va
+        // poteva liberare la traccia un attimo dopo che questo l'aveva presa.
+        val audio = synchronized(roomLock) {
+            listeners[peerId] = listener
+            roomAudio ?: run {
+                val source = factory.createAudioSource(MediaConstraints())
+                roomAudioSource = source
+                factory.createAudioTrack("audio", source).also { roomAudio = it }
+            }
         }
         pc.addTrack(audio, listOf(STREAM_ID))
 
@@ -288,6 +295,10 @@ class WebRtcTransport(
     private fun acceptOffer(peerId: String, offer: SignalPayload.Offer) {
         val listener = listeners[peerId] ?: Listener(peerId).also { listeners[peerId] = it }
         val pc = createConnection(listener) ?: return
+
+        // Una sessione rifatta dal watchdog arriva qui senza passare da stop():
+        // la sorgente di prima non ha più nessuno che la liberi.
+        releaseTalkBack()
 
         // La traccia per il talk-back si aggiunge qui, prima della risposta:
         // aggiungerla dopo costringerebbe a rinegoziare la sessione. Parte
@@ -423,8 +434,14 @@ class WebRtcTransport(
      * [notify] distingue chi se ne va da chi viene mandato via: a chi ha già
      * salutato non serve rispondere, a chi non lo sa ancora sì.
      */
-    private fun closeListener(peerId: String, notify: Boolean) {
-        val listener = listeners.remove(peerId) ?: return
+    private fun closeListener(peerId: String, notify: Boolean, only: Listener? = null) {
+        // [only] serve ai callback di una connessione: quando arrivano la
+        // sessione può essere già stata rifatta con lo stesso id, e chiudere
+        // per id butterebbe giù quella nuova.
+        val listener = synchronized(listeners) {
+            if (only != null && listeners[peerId] !== only) return
+            listeners.remove(peerId)
+        } ?: return
         if (notify) send(peerId, SignalPayload.Stop)
 
         // Il canale va liberato a mano: la connessione non lo fa per noi, e
@@ -443,16 +460,23 @@ class WebRtcTransport(
         // L'ultimo che se ne va spegne anche il microfono: senza dispose la
         // traccia e la sua sorgente restavano vive nel codice nativo, e il
         // microfono aperto, anche con la cameretta senza nessuno in ascolto.
-        if (role == Role.NURSERY && listeners.isEmpty()) releaseRoomAudio()
+        if (role == Role.NURSERY) releaseRoomAudio(onlyIfEmpty = true)
         refreshListeners()
     }
 
     /** Libera la traccia del microfono della stanza e la sua sorgente. */
-    private fun releaseRoomAudio() {
-        val track = roomAudio
-        val source = roomAudioSource
-        roomAudio = null
-        roomAudioSource = null
+    private fun releaseRoomAudio(onlyIfEmpty: Boolean = false) {
+        // Si scollegano le tracce sotto il lock, ricontrollando che nessuno sia
+        // arrivato nel frattempo; il dispose, che è una chiamata nativa, fuori.
+        val track: AudioTrack?
+        val source: AudioSource?
+        synchronized(roomLock) {
+            if (onlyIfEmpty && listeners.isNotEmpty()) return
+            track = roomAudio
+            source = roomAudioSource
+            roomAudio = null
+            roomAudioSource = null
+        }
         track?.dispose()
         source?.dispose()
     }
@@ -594,7 +618,7 @@ class WebRtcTransport(
                     -> {
                         listener.talking = false
                         listener.wantsVideo = false
-                        closeListener(listener.id, notify = false)
+                        closeListener(listener.id, notify = false, only = listener)
                     }
 
                     else -> refreshListeners()

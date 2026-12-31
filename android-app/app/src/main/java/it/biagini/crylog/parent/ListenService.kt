@@ -117,7 +117,7 @@ class ListenService : Service() {
      * resterebbe muto per tutta la notte.
      */
     @Volatile private var focusLostForGood = false
-    private var nextFocusRetryAt = 0L
+    @Volatile private var nextFocusRetryAt = 0L
 
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
@@ -570,6 +570,9 @@ class ListenService : Service() {
      * telefonata in corso) si riprova al giro successivo.
      */
     private fun retryAudioFocus(now: Long) {
+        // Scelta di prodotto: riprendersi l'audio ogni 30 secondi, anche a
+        // un'app di musica che lo ha preso, perché qui il silenzio costa più
+        // di una canzone interrotta.
         if (!focusLostForGood || now < nextFocusRetryAt) return
         nextFocusRetryAt = now + FOCUS_RETRY_MS
         val request = focusRequest ?: return

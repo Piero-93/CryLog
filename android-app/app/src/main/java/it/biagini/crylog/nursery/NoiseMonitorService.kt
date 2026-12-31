@@ -74,7 +74,7 @@ class NoiseMonitorService : Service() {
     // Scritto dal thread principale (ricarica e regolazione remota) e letto da
     // quello della cattura audio.
     @Volatile private lateinit var detector: NoiseDetector
-    private var audio: AudioSource? = null
+    @Volatile private var audio: AudioSource? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var transport: StreamTransport? = null
 
@@ -96,6 +96,9 @@ class NoiseMonitorService : Service() {
      * ne consegue: succedeva ogni pochi secondi senza che niente fosse rotto.
      */
     private var running = false
+
+    /** Gli istanti in cui la cattura è caduta da sola, per [onCaptureFailed]. */
+    private val captureFailures = ArrayDeque<Long>()
 
     override fun onCreate() {
         super.onCreate()
@@ -237,6 +240,7 @@ class NoiseMonitorService : Service() {
      * errore di lettura.
      */
     private fun startCapture(): Boolean {
+        if (!running) return false
         var blocks = 0
         val source = AudioSource(onFailure = ::onCaptureFailed) { samples, length ->
             val event = if (talkBackActive) null else detector.analyze(samples, length, System.currentTimeMillis())
@@ -267,6 +271,13 @@ class NoiseMonitorService : Service() {
         }
 
         if (!source.start()) return false
+        // Il servizio può essere morto mentre si apriva il microfono (il retry
+        // gira su un altro thread): una cattura che nessuno fermerà più terrebbe
+        // il microfono aperto.
+        if (!running) {
+            source.stop()
+            return false
+        }
         audio = source
         return true
     }
@@ -280,6 +291,21 @@ class NoiseMonitorService : Service() {
      * avvisa che la sorveglianza è interrotta.
      */
     private fun onCaptureFailed() {
+        // Il contatore non si azzera al primo successo: un microfono che parte
+        // e cade a ripetizione riavvierebbe all'infinito, ognuna con il suo
+        // successo. Conta quanti guasti sono ravvicinati, in una finestra.
+        val now = System.currentTimeMillis()
+        val tooMany = synchronized(captureFailures) {
+            captureFailures.removeAll { now - it > CAPTURE_FAILURE_WINDOW_MS }
+            captureFailures.add(now)
+            captureFailures.size > CAPTURE_RETRIES
+        }
+        if (tooMany) {
+            Log.e(TAG, "cattura audio caduta troppe volte di seguito: mi fermo, onDestroy avvisa")
+            stopSelf()
+            return
+        }
+
         scope.launch {
             Log.w(TAG, "cattura audio interrotta, riprovo")
             audio?.stop()
@@ -300,8 +326,8 @@ class NoiseMonitorService : Service() {
 
     /** Ferma il servizio per un errore di avvio e avvisa, senza farsi riavviare. */
     private fun abort(reason: String, e: Exception): Int {
+        // L'avviso lo manda onDestroy, se `armed` è acceso.
         Log.e(TAG, "$reason, mi fermo", e)
-        BootReceiver.notifyInterrupted(this)
         stopSelf()
         return START_NOT_STICKY
     }
@@ -346,6 +372,9 @@ class NoiseMonitorService : Service() {
     )
 
     override fun onDestroy() {
+        // Per prima: il retry della cattura gira sullo scope, e non deve poter
+        // riaprire il microfono mentre il servizio si smonta.
+        scope.cancel()
         running = false
         // Se `armed` è ancora acceso, nessuno ha chiesto di smettere: il
         // servizio sta morendo per conto suo, e va detto.
@@ -366,7 +395,6 @@ class NoiseMonitorService : Service() {
         // Con `armed` spento qualcuno ha chiesto di smettere, e l'Hub deve
         // saperlo: per i Parent Node e' un avviso, non un allarme.
         client.disconnect(if (store.armed) 1000 else HubProtocol.CLOSE_MONITORING_STOPPED)
-        scope.cancel()
         super.onDestroy()
     }
 
@@ -458,6 +486,7 @@ class NoiseMonitorService : Service() {
         private const val WAKE_LOCK_TAG = "crylog:monitoring"
         private const val CAPTURE_RETRIES = 3
         private const val CAPTURE_RETRY_DELAY_MS = 2_000L
+        private const val CAPTURE_FAILURE_WINDOW_MS = 60_000L
         const val ACTION_STOP = "it.biagini.crylog.STOP_MONITORING"
         const val ACTION_RELOAD = "it.biagini.crylog.RELOAD_SETTINGS"
 

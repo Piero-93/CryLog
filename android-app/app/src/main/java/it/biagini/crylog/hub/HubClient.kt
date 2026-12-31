@@ -456,6 +456,9 @@ class HubClient(private val scope: CoroutineScope) {
         reconnectJob = null
         socket?.close(code, "chiusura richiesta")
         socket = null
+        // I messaggi della connessione che si chiude, ancora in coda, non
+        // devono arrivare a chi ascolta come se fossero della prossima.
+        while (inbox.tryReceive().isSuccess) { /* si scartano */ }
         _state.value = ConnectionState.Disconnected
     }
 

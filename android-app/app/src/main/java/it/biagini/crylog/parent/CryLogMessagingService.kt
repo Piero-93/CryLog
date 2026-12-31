@@ -87,7 +87,7 @@ class CryLogMessagingService : FirebaseMessagingService() {
                 // allarme. Prima di markSeen, o la push scarterebbe poi quella
                 // vera.
                 if (!NurseryChoice.concerns(store.preferredNurseryId, nurseryId)) {
-                    Log.d(TAG, "nursery offline di un altro Nursery Node, push ignorata")
+                    Log.w(TAG, "nursery offline senza una cameretta scelta o di un altro Nursery Node, push ignorata")
                     return
                 }
                 if (!SeenEvents.markSeen("offline:$nurseryId")) return

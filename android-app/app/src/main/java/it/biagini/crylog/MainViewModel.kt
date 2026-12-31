@@ -995,7 +995,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // lanciata qui non partirebbe mai. Lo Stop deve uscire prima che la
         // connessione all'Hub si chiuda, o il Nursery Node resterebbe a
         // trasmettere verso un Parent Node che non c'è più.
-        runBlocking { transport?.stop() }
+        //
+        // Solo se c'è qualcosa da fermare: stop() azzera StreamLevel e
+        // DetectorLevel, che sono globali e li legge anche ListenService.
+        if (transport?.state?.value !is TransportState.Idle) runBlocking { transport?.stop() }
         client.disconnect()
         super.onCleared()
     }
