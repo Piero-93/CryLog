@@ -17,6 +17,7 @@
 
 import { WebSocketServer } from 'ws'
 import { bearerToken } from './http.js'
+import { clientIp, createRateLimits } from './ratelimit.js'
 import { selectPushTargets } from './fanout.js'
 import { noisePayload, offlinePayload } from './fcm.js'
 import { hashSecret, generateDeviceId } from './pairing.js'
@@ -34,16 +35,30 @@ import {
   welcome,
 } from './protocol.js'
 
+// Quanto un orario di un evento rumore può discostarsi dall'ora dell'Hub. Largo
+// apposta: un telefono con l'orologio sbagliato di qualche ora deve poter
+// ancora dare l'allarme con i suoi orari, ma un valore di anni fa o del 2099 è
+// un errore del client e falserebbe l'ordine dello storico: in quel caso si usa
+// l'ora dell'Hub.
+const NOISE_TIME_MARGIN_MS = 24 * 60 * 60_000
+
+// Giri di ping senza risposta prima di chiudere un socket. Uno solo
+// chiuderebbe, e per un Nursery Node annuncerebbe come sparito, un telefono che
+// sta cambiando rete: serve la stessa tolleranza di tre battiti di
+// offlineAfterMs. Qualunque messaggio ricevuto azzera il conto.
+const MAX_MISSED_PINGS = 3
+
 const rejectUpgrade = (socket, status, reason) => {
   socket.write(`HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\n\r\n`)
   socket.destroy()
 }
 
-export function attachWebSocket({ server, db, config, registry, fcm, log = console, now = Date.now }) {
+export function attachWebSocket({ server, db, config, registry, fcm, log = console, now = Date.now, limits = createRateLimits({}, now) }) {
   // Durante lo shutdown i socket vengono chiusi in massa e i loro handler
   // girano dopo che il database e stato chiuso: senza questa guardia
   // finirebbero su statement gia finalizzati.
   let closing = false
+  const connectionOf = new WeakMap()
   const wss = new WebSocketServer({
     noServer: true,
     // Un SDP con molti candidati arriva a qualche kilobyte: 16 KB starebbero
@@ -52,7 +67,15 @@ export function attachWebSocket({ server, db, config, registry, fcm, log = conso
   })
 
   server.on('upgrade', (req, socket, head) => {
-    const url = new URL(req.url, 'http://localhost')
+    // Un'URL malformata (`GET //[`) fa lanciare il costruttore: senza questa
+    // guardia l'eccezione esce dall'handler `upgrade` e abbatte l'intero Hub,
+    // e con lui la sorveglianza di tutta la casa, per una richiesta anonima.
+    let url
+    try {
+      url = new URL(req.url, 'http://localhost')
+    } catch {
+      return rejectUpgrade(socket, 400, 'Bad Request')
+    }
     if (url.pathname !== '/ws') return rejectUpgrade(socket, 404, 'Not Found')
 
     // Il token puo' arrivare nell'header o in query: alcuni client WebSocket
@@ -61,7 +84,17 @@ export function attachWebSocket({ server, db, config, registry, fcm, log = conso
     if (!token) return rejectUpgrade(socket, 401, 'Unauthorized')
 
     const device = db.findDeviceByTokenHash(hashSecret(token))
-    if (!device) return rejectUpgrade(socket, 401, 'Unauthorized')
+    if (!device) {
+      // Stesso conteggio dei token sbagliati dell'HTTP, perché provarli sulla
+      // WebSocket non sia un modo per aggirare il limite. Si conta solo dopo
+      // aver verificato: un token valido non riceve mai 429, altrimenti un
+      // attaccante che condivide l'indirizzo (dietro il proxy sono tutti uguali)
+      // terrebbe fuori anche il Nursery Node.
+      if (!limits.authFailures.hit(clientIp(req, limits.trustProxy))) {
+        return rejectUpgrade(socket, 429, 'Too Many Requests')
+      }
+      return rejectUpgrade(socket, 401, 'Unauthorized')
+    }
 
     wss.handleUpgrade(req, socket, head, (ws) => onConnection(ws, device))
   })
@@ -167,16 +200,29 @@ export function attachWebSocket({ server, db, config, registry, fcm, log = conso
     }
 
     ws.on('message', (raw) => {
-      const parsed = parseClientMessage(raw.toString())
-      if (!parsed.ok) {
-        connection.send(error(parsed.error))
-        return
+      // Qualunque traffico prova che il socket è vivo, non solo il pong.
+      ws.missedPings = 0
+      // Un errore in un messaggio (database, bug) non deve uscire dall'handler:
+      // un'eccezione non gestita qui abbatterebbe l'Hub per tutti i telefoni.
+      try {
+        const parsed = parseClientMessage(raw.toString())
+        if (!parsed.ok) {
+          connection.send(error(parsed.error))
+          return
+        }
+        connection.lastSeenAt = now()
+        handleMessage(connection, device, parsed.message)
+      } catch (err) {
+        log.error(`errore nel messaggio di ${device.name}: ${err.stack ?? err.message}`)
       }
-      connection.lastSeenAt = now()
-      handleMessage(connection, device, parsed.message)
     })
 
-    ws.on('pong', () => { connection.lastSeenAt = now() })
+    ws.missedPings = 0
+    connectionOf.set(ws, connection)
+    ws.on('pong', () => {
+      ws.missedPings = 0
+      connection.lastSeenAt = now()
+    })
 
     ws.on('close', (code) => {
       clearTimeout(tokenCheck)
@@ -186,8 +232,13 @@ export function attachWebSocket({ server, db, config, registry, fcm, log = conso
       log.info(`disconnesso: ${device.role} "${device.name}"`)
       if (device.role === 'nursery' && !registry.isOnline(device.id)) {
         // Fermato a mano: i Parent Node vanno avvisati lo stesso, perche' da
-        // ora nessuno sorveglia, ma senza l'allarme di un guasto.
-        announceNurseryGone(connection, code === CLOSE_MONITORING_STOPPED ? 'stopped' : 'disconnected')
+        // ora nessuno sorveglia, ma senza l'allarme di un guasto. Se a
+        // chiuderlo è stato l'Hub perché non rispondeva al ping, il motivo
+        // resta "timeout", come quando lo dichiara il watchdog.
+        announceNurseryGone(
+          connection,
+          code === CLOSE_MONITORING_STOPPED ? 'stopped' : connection.closedBy ?? 'disconnected',
+        )
       }
     })
 
@@ -205,14 +256,40 @@ export function attachWebSocket({ server, db, config, registry, fcm, log = conso
           connection.send(error('role_not_allowed'))
           return
         }
-        const event = db.createEvent({
+        // Un orologio sballato non deve far perdere l'allarme: con orari fuori
+        // margine l'avviso parte lo stesso, con l'ora dell'Hub al posto di
+        // quella del telefono.
+        const outOfRange = (at) => Math.abs(at - now()) > NOISE_TIME_MARGIN_MS
+        let { startedAt, endedAt } = message
+        // Un salto dell'orologio (NTP) a metà evento può far finire prima di
+        // cominciare: l'allarme non si perde per questo, si pareggia la fine.
+        if (endedAt !== null && endedAt < startedAt) {
+          log.warn(`evento rumore di "${device.name}" (${device.id}) con endedAt prima di startedAt, uso startedAt`)
+          endedAt = startedAt
+        }
+        if (outOfRange(startedAt) || (endedAt !== null && outOfRange(endedAt))) {
+          log.warn(`orari dell'evento rumore di "${device.name}" (${device.id}) fuori margine, uso l'ora dell'Hub`)
+          startedAt = now()
+          if (endedAt !== null) endedAt = startedAt
+        }
+        // Oltre il limite l'evento si scarta: un client impazzito altrimenti
+        // manderebbe una push a ogni genitore per ognuno dei suoi messaggi.
+        if (!limits.noise.hit(device.id)) {
+          log.warn(`troppi eventi rumore da "${device.name}", scartato`)
+          return
+        }
+
+        // L'evento si costruisce prima e si salva dopo: se il database lancia
+        // (disco pieno, vincolo) l'allarme deve comunque arrivare ai genitori,
+        // che è l'unica cosa che conta di notte.
+        const event = {
           id: generateDeviceId(),
           nurseryId: device.id,
-          startedAt: message.startedAt,
-          endedAt: message.endedAt,
+          startedAt,
+          endedAt,
           peakDb: message.peakDb,
           createdAt: connection.lastSeenAt,
-        })
+        }
         const delivered = registry.broadcastToRole('parent', noiseEvent(event, device))
 
         // Chi non ha il WebSocket aperto viene raggiunto dalla push: e' il caso
@@ -227,6 +304,15 @@ export function attachWebSocket({ server, db, config, registry, fcm, log = conso
         log.info(
           `evento rumore da "${device.name}": ${delivered} connessioni, ${targets.length} push`,
         )
+
+        // Se il salvataggio fallisce, la push che porta l'id punta a un evento
+        // che il Parent Node non troverà nello storico: è il male minore
+        // rispetto a non avvisare nessuno.
+        try {
+          db.createEvent(event)
+        } catch (err) {
+          log.error(`evento ${event.id} non salvato: ${err.message}`)
+        }
         break
       }
 
@@ -304,9 +390,22 @@ export function attachWebSocket({ server, db, config, registry, fcm, log = conso
 
   // Il ping tiene vive le connessioni attraverso i NAT e aggiorna lastSeenAt
   // anche quando il device non ha nulla da dire.
+  //
+  // Chi non ha risposto agli ultimi MAX_MISSED_PINGS ping è un socket morto (telefono
+  // spento, rete caduta senza FIN) e va chiuso, per qualunque ruolo: il
+  // watchdog guarda solo i Nursery Node, e i socket dei Parent Node morti
+  // restavano nel registro per sempre, a ricevere broadcast nel vuoto.
   const heartbeat = setInterval(() => {
     for (const client of wss.clients) {
-      if (client.readyState === client.OPEN) client.ping()
+      if (client.readyState !== client.OPEN) continue
+      if ((client.missedPings ?? 0) >= MAX_MISSED_PINGS) {
+        const connection = connectionOf.get(client)
+        if (connection) connection.closedBy = 'timeout'
+        client.terminate()
+        continue
+      }
+      client.missedPings = (client.missedPings ?? 0) + 1
+      client.ping()
     }
   }, config.heartbeatIntervalMs)
   heartbeat.unref?.()

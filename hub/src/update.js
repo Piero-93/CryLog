@@ -19,6 +19,7 @@
 import { createHash } from 'node:crypto'
 import { createReadStream, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { pipeline } from 'node:stream'
 
 const MANIFEST = 'manifest.json'
 export const APK_FILE = 'crylog.apk'
@@ -60,5 +61,9 @@ export function sendApk(res, release) {
     'content-type': 'application/vnd.android.package-archive',
     'content-length': release.size,
   })
-  createReadStream(release.path).on('error', () => res.destroy()).pipe(res)
+  // pipeline e non pipe: se il telefono si disconnette a metà download, pipe
+  // lascia il file aperto, un descrittore perso per ogni download interrotto.
+  pipeline(createReadStream(release.path), res, (err) => {
+    if (err) res.destroy()
+  })
 }
