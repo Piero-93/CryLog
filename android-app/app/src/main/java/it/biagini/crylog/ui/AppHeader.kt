@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -45,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import it.biagini.crylog.R
 import it.biagini.crylog.core.ConnectionState
@@ -60,11 +62,11 @@ fun AppHeader(title: String, subtitle: String, connection: ConnectionState?) {
             painter = painterResource(R.drawable.ic_launcher_art),
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)),
+            modifier = Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)),
         )
 
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
+            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             if (subtitle.isNotBlank()) {
                 Text(
                     subtitle,
@@ -99,7 +101,7 @@ private fun ConnectionDot(connection: ConnectionState) {
         )
     }
 
-    Surface(color = container, shape = RoundedCornerShape(8.dp)) {
+    Surface(color = container, shape = CircleShape) {
         Text(
             label,
             style = MaterialTheme.typography.labelMedium,
@@ -120,6 +122,7 @@ fun ConnectionBanner(connection: ConnectionState, onReconnect: () -> Unit) {
 
     Card(
         modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
             containerColor = when (connection) {
                 ConnectionState.Connected -> MaterialTheme.colorScheme.tertiaryContainer

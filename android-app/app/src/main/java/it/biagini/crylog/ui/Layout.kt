@@ -29,12 +29,21 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
@@ -100,25 +110,31 @@ fun HeroCard(
     val container by animateColorAsState(tone.container(), label = "hero")
     val onContainer = tone.onContainer()
 
+    // Una sfumatura appena accennata verso il colore del testo: dà corpo al
+    // blocco senza introdurre un secondo colore, e resta abbastanza vicina al
+    // contenitore da non toccare il contrasto di quello che c'è scritto.
+    val brush = Brush.linearGradient(listOf(container, lerp(container, onContainer, 0.10f)))
+
     Card(
         modifier = modifier.fillMaxWidth().animateContentSize(),
         shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(containerColor = container, contentColor = onContainer),
     ) {
         Column(
-            Modifier.padding(20.dp),
+            Modifier.background(brush).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(Space.Item),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Space.Item),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(32.dp),
+                IconBadge(
+                    icon = icon,
+                    container = onContainer.copy(alpha = 0.14f),
+                    content = onContainer,
+                    size = 56.dp,
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(title, style = MaterialTheme.typography.headlineSmall)
                     Text(status, style = MaterialTheme.typography.bodyLarge)
                 }
@@ -128,12 +144,133 @@ fun HeroCard(
     }
 }
 
+/**
+ * Un'icona dentro un cerchio tonale.
+ *
+ * Il cerchio porta il colore e l'icona la forma: insieme dicono di che genere è
+ * una riga prima che se ne legga il testo, ed è lo stesso elemento negli
+ * eventi, nelle impostazioni e nel blocco di stato.
+ */
+@Composable
+fun IconBadge(
+    icon: ImageVector,
+    container: Color,
+    content: Color,
+    modifier: Modifier = Modifier,
+    size: Dp = 40.dp,
+) {
+    Box(
+        modifier = modifier.size(size).clip(CircleShape).background(container),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = content,
+            modifier = Modifier.size(size * 0.5f),
+        )
+    }
+}
+
+/** Il titolo di una scheda: più presente di quello delle sezioni, che gli stanno sotto. */
+@Composable
+fun ScreenTitle(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        modifier = modifier,
+        style = MaterialTheme.typography.headlineMedium,
+        fontWeight = FontWeight.SemiBold,
+    )
+}
+
+/**
+ * Le righe di un elenco raccolte in una card, separate da un filetto.
+ *
+ * Il filetto parte dopo l'icona, come nelle liste di Material 3: separa le
+ * voci senza tagliare la card in blocchi scollegati.
+ */
+@Composable
+fun ListGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Column(content = content)
+    }
+}
+
+/** Il filetto fra due righe di un [ListGroup]. */
+@Composable
+fun ListDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(start = 72.dp, end = 16.dp),
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+    )
+}
+
+/**
+ * Una voce di elenco: icona a sinistra, titolo e descrizione, azione a destra.
+ *
+ * Con [onClick] tutta la riga è il bersaglio, alta almeno 56dp: al buio e con
+ * un bambino in braccio un tocco largo si prende, uno stretto no.
+ */
+@Composable
+fun ListRow(
+    icon: ImageVector,
+    title: String,
+    modifier: Modifier = Modifier,
+    description: String? = null,
+    onClick: (() -> Unit)? = null,
+    destructive: Boolean = false,
+    iconContainer: Color = MaterialTheme.colorScheme.secondaryContainer,
+    iconContent: Color = MaterialTheme.colorScheme.onSecondaryContainer,
+    trailing: @Composable (() -> Unit)? = null,
+) {
+    val container = if (destructive) MaterialTheme.colorScheme.errorContainer else iconContainer
+    val onContainer = if (destructive) MaterialTheme.colorScheme.onErrorContainer else iconContent
+    val titleColor = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+
+    val rowModifier = modifier
+        .fillMaxWidth()
+        .heightIn(min = 56.dp)
+        .let { if (onClick != null) it.clickable(onClick = onClick) else it }
+        .padding(horizontal = 16.dp, vertical = 12.dp)
+
+    Row(
+        modifier = rowModifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        IconBadge(icon = icon, container = container, content = onContainer)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = titleColor)
+            if (description != null) {
+                Text(
+                    description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (trailing != null) {
+            trailing()
+        } else if (onClick != null) {
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
 /** Come sta la cosa che l'eroe descrive, in termini di colore. */
 enum class HeroTone {
     /** Spento, in attesa: neutro, non è né buono né cattivo. */
     IDLE,
 
-    /** In corso, esito non ancora noto. */
+    /** In corso, esito non ancora noto: attenzione, ambra. */
     PENDING,
 
     /** Funziona davvero. */
@@ -146,7 +283,7 @@ enum class HeroTone {
     @Composable
     fun container(): Color = when (this) {
         IDLE -> MaterialTheme.colorScheme.surfaceContainerHigh
-        PENDING -> MaterialTheme.colorScheme.secondaryContainer
+        PENDING -> MaterialTheme.colorScheme.amberContainer
         GOOD -> MaterialTheme.colorScheme.tertiaryContainer
         BAD -> MaterialTheme.colorScheme.errorContainer
     }
@@ -154,7 +291,7 @@ enum class HeroTone {
     @Composable
     fun onContainer(): Color = when (this) {
         IDLE -> MaterialTheme.colorScheme.onSurface
-        PENDING -> MaterialTheme.colorScheme.onSecondaryContainer
+        PENDING -> MaterialTheme.colorScheme.onAmberContainer
         GOOD -> MaterialTheme.colorScheme.onTertiaryContainer
         BAD -> MaterialTheme.colorScheme.onErrorContainer
     }
@@ -175,7 +312,9 @@ fun Section(
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.Item)) {
         Text(
             title,
+            modifier = Modifier.padding(start = 4.dp),
             style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.primary,
         )
         content()
@@ -234,10 +373,10 @@ fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Column(
-            Modifier.padding(16.dp),
+            Modifier.padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(Space.Section),
             content = content,
         )
@@ -251,12 +390,20 @@ fun SettingSwitch(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     description: String? = null,
+    icon: ImageVector? = null,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.Item),
     ) {
+        if (icon != null) {
+            IconBadge(
+                icon = icon,
+                container = MaterialTheme.colorScheme.secondaryContainer,
+                content = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (description != null) {
@@ -324,7 +471,8 @@ fun SettingRow(
 fun StopButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     OutlinedButton(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp),
+        shape = MaterialTheme.shapes.extraLarge,
         colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalContentColor.current),
         border = BorderStroke(1.dp, LocalContentColor.current.copy(alpha = 0.5f)),
     ) {
