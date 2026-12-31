@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import it.biagini.crylog.core.Role
 import it.biagini.crylog.hub.DeviceStore
 
 /**
@@ -97,8 +98,39 @@ class SystemChecks internal constructor(private val context: Context) {
     /** Il telefono è di quelli dove l'avvio automatico va concesso a mano. */
     val autostartApplies: Boolean = isXiaomi()
 
-    /** Qualcosa che fa perdere gli avvisi ad app chiusa o a telefono silenzioso. */
-    val losesAlerts: Boolean get() = !dndGranted || autostartPending
+    /**
+     * L'avvio automatico serve a chi riceve le push, cioè al Parent Node: il
+     * Nursery Node le manda soltanto.
+     */
+    fun autostartMatters(role: Role): Boolean = role == Role.PARENT && autostartApplies
+
+    /**
+     * La batteria conta per il Nursery Node sempre, perché congela il
+     * monitoraggio; per il Parent Node solo con l'ascolto continuo, perché le
+     * push ad alta priorità arrivano anche in Doze e lo stream tenuto aperto
+     * tutta la notte no.
+     */
+    fun batteryMatters(role: Role, continuousListening: Boolean): Boolean =
+        role == Role.NURSERY || continuousListening
+
+    /**
+     * Qualcosa che fa perdere gli avvisi o fermare il monitoraggio: è ciò che
+     * merita la riga fissa. Sul Parent Node la batteria non c'è, perché le push
+     * passano comunque; sul Nursery Node c'è, perché senza di lei il
+     * monitoraggio si congela.
+     */
+    fun losesAlerts(role: Role): Boolean = !dndGranted ||
+        (autostartMatters(role) && autostartPending) ||
+        (role == Role.NURSERY && !batteryExempt)
+
+    /**
+     * Tutto ciò che ha una riga da sistemare nelle Impostazioni: la regola del
+     * puntino sulla barra. Sta qui, accanto a quella della riga fissa e a
+     * quella dell'elenco, perché tre copie scritte a mano prima o poi
+     * divergono e il puntino direbbe una cosa che l'elenco non conferma.
+     */
+    fun needsAttention(role: Role, continuousListening: Boolean): Boolean =
+        losesAlerts(role) || (batteryMatters(role, continuousListening) && !batteryExempt)
 
     fun refresh() {
         dndGranted = readDnd()

@@ -67,7 +67,7 @@ fun EventsScreen(events: List<HubMessage>, modifier: Modifier = Modifier) {
         } else {
             // Colonna semplice e non lazy: gli eventi sono al massimo
             // MainViewModel.MAX_EVENTS, e una lista lazy dentro una colonna che
-            // scorre non puo misurarsi.
+            // scorre non può misurarsi.
             Column(verticalArrangement = Arrangement.spacedBy(Space.Tight)) {
                 events.forEach { event -> EventRow(event) }
             }

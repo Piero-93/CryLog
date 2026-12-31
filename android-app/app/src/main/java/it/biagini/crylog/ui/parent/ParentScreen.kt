@@ -44,6 +44,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.biagini.crylog.MainViewModel
 import it.biagini.crylog.UiState
 import it.biagini.crylog.ui.canBeInstalled
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import it.biagini.crylog.core.ConnectionState
+import it.biagini.crylog.core.Role
+import it.biagini.crylog.parent.AlertState
+import it.biagini.crylog.ui.NoticeCard
+import it.biagini.crylog.ui.Space
 import it.biagini.crylog.ui.AppScaffold
 import it.biagini.crylog.ui.AppTab
 import it.biagini.crylog.ui.EventsScreen
@@ -113,90 +123,107 @@ fun ParentScreen(
     val mutedUntil by viewModel.alertsMutedUntil.collectAsStateWithLifecycle()
     val muted = rememberIsMuted(mutedUntil)
 
-    // Solo con l'ascolto continuo: le push ad alta priorità arrivano anche in
-    // Doze, lo stream tenuto aperto tutta la notte no.
-    val batteryNote = if (continuous) {
-        "Con l'ottimizzazione della batteria Android può interrompere " +
-            "l'ascolto continuo a schermo spento."
-    } else {
-        null
-    }
 
     // Il puntino dice "qui c'è qualcosa da fare": un aggiornamento da
     // installare o una cosa di sistema da sistemare.
-    val needsAttention = update.canBeInstalled ||
-        !checks.dndGranted ||
-        checks.autostartPending ||
-        (batteryNote != null && !checks.batteryExempt)
+    val needsAttention = update.canBeInstalled || checks.needsAttention(Role.PARENT, continuous)
 
-    AppScaffold(
-        tabs = PARENT_TABS,
-        badged = if (needsAttention) setOf(AppTab.SETTINGS) else emptySet(),
-        modifier = modifier,
-    ) { tab, selectTab ->
-        when (tab) {
-            AppTab.LISTEN -> ListenTab(
-                viewModel = viewModel,
-                state = state,
-                onReconnect = onReconnect,
-                checks = checks,
-                muted = muted,
-                mutedUntil = mutedUntil,
-                onOpenAlerts = { selectTab(AppTab.ALERTS) },
-                onOpenSettings = { selectTab(AppTab.SETTINGS) },
-                continuous = continuous,
-                onContinuousChange = { on ->
-                    continuous = on
-                    viewModel.setContinuousListening(on)
-                },
-                wantVideo = wantVideo,
-                onWantVideoChange = { wantVideo = it },
-                wantTalkBack = wantTalkBack,
-                onWantTalkBackChange = { wanted ->
-                    if (!wanted) {
-                        wantTalkBack = false
-                    } else if (micGranted) {
-                        wantTalkBack = true
-                    } else {
-                        micLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                    }
-                },
-                talking = talking,
-                onTalkingChange = { on -> talking = on; viewModel.setTalking(on) },
-                onStop = { talking = false; viewModel.stopListening() },
-            )
+    // Un avviso partito mentre l'app è già aperta non ha una notifica da
+    // scartare sotto gli occhi: senza questo comando l'unico modo di zittirlo
+    // era aspettare il tetto dei cinque minuti. Sta sopra le schede perché
+    // deve potersi zittire da qualunque scheda, non solo dalla prima.
+    val alerting by AlertState.active.collectAsStateWithLifecycle()
 
-            AppTab.ALERTS -> NotificationsTab(
-                mutedUntil = mutedUntil,
-                onSnooze = viewModel::snoozeAlerts,
-                onResume = viewModel::resumeAlerts,
-                vibrate = vibrate,
-                onVibrateChange = { vibrate = it; viewModel.setVibrate(it) },
-                flash = flash,
-                onFlashChange = { flash = it; viewModel.setFlash(it) },
-                insist = insist,
-                onInsistChange = { insist = it; viewModel.setInsist(it) },
-                onTest = viewModel::testAlert,
-            )
+    // Il puntino su Ascolta copre quello che altre schede non dicono: un
+    // avviso in corso e l'Hub non raggiungibile, che lì ha il suo banner.
+    val listenBadge = alerting || state.connection !is ConnectionState.Connected
+    val badged = buildSet {
+        if (needsAttention) add(AppTab.SETTINGS)
+        if (listenBadge) add(AppTab.LISTEN)
+    }
 
-            AppTab.EVENTS -> EventsScreen(state.events)
+    Column(modifier.fillMaxSize()) {
+        if (alerting) {
+            NoticeCard(
+                text = "Avviso in corso.",
+                severe = true,
+                modifier = Modifier.padding(horizontal = Space.Screen).padding(top = Space.Item),
+            ) {
+                OutlinedButton(onClick = viewModel::silenceAlert) { Text("Silenzia") }
+            }
+        }
 
-            AppTab.SETTINGS -> SettingsScreen(
-                checks = checks,
-                batteryNote = batteryNote,
-                showAutostart = true,
-                update = update,
-                onInstallUpdate = viewModel::installUpdate,
-                updateWarning = null,
-                roleChangeWarning = null,
-                onChangeRole = onChangeRole,
-                unpairWarning = "Il dispositivo viene cancellato dall'Hub. Per ricollegarlo servirà " +
-                    "un nuovo codice.",
-                onUnpair = onUnpair,
-            )
+        AppScaffold(
+            tabs = PARENT_TABS,
+            badged = badged,
+            modifier = Modifier.weight(1f),
+        ) { tab, selectTab ->
+            when (tab) {
+                AppTab.LISTEN -> ListenTab(
+                    viewModel = viewModel,
+                    state = state,
+                    onReconnect = onReconnect,
+                    checks = checks,
+                    muted = muted,
+                    mutedUntil = mutedUntil,
+                    onOpenAlerts = { selectTab(AppTab.ALERTS) },
+                    onOpenSettings = { selectTab(AppTab.SETTINGS) },
+                    continuous = continuous,
+                    onContinuousChange = { on ->
+                        continuous = on
+                        viewModel.setContinuousListening(on)
+                    },
+                    wantVideo = wantVideo,
+                    onWantVideoChange = { wantVideo = it },
+                    wantTalkBack = wantTalkBack,
+                    onWantTalkBackChange = { wanted ->
+                        if (!wanted) {
+                            wantTalkBack = false
+                        } else if (micGranted) {
+                            wantTalkBack = true
+                        } else {
+                            micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    },
+                    talking = talking,
+                    onTalkingChange = { on -> talking = on; viewModel.setTalking(on) },
+                    onStop = { talking = false; viewModel.stopListening() },
+                )
 
-            // Il Parent Node non ha la scheda del monitoraggio.
-            AppTab.MONITOR -> Unit
+                AppTab.ALERTS -> NotificationsTab(
+                    mutedUntil = mutedUntil,
+                    onSnooze = viewModel::snoozeAlerts,
+                    onResume = viewModel::resumeAlerts,
+                    vibrate = vibrate,
+                    onVibrateChange = { vibrate = it; viewModel.setVibrate(it) },
+                    flash = flash,
+                    onFlashChange = { flash = it; viewModel.setFlash(it) },
+                    insist = insist,
+                    onInsistChange = { insist = it; viewModel.setInsist(it) },
+                    onTest = viewModel::testAlert,
+                )
+
+                AppTab.EVENTS -> EventsScreen(state.events)
+
+                AppTab.SETTINGS -> SettingsScreen(
+                    checks = checks,
+                    role = Role.PARENT,
+                    continuousListening = continuous,
+                    batteryNote = "Con l'ottimizzazione della batteria Android può interrompere " +
+                        "l'ascolto continuo a schermo spento.",
+                    update = update,
+                    onInstallUpdate = viewModel::installUpdate,
+                    updateWarning = null,
+                    roleChangeWarning = null,
+                    onChangeRole = onChangeRole,
+                    unpairWarning = "Il dispositivo viene cancellato dall'Hub. Per ricollegarlo servirà " +
+                        "un nuovo codice.",
+                    onUnpair = onUnpair,
+                )
+
+                // Il Parent Node non ha la scheda del monitoraggio.
+                AppTab.MONITOR -> Unit
+            }
         }
     }
 }

@@ -62,7 +62,6 @@ import it.biagini.crylog.core.HubMessage
 import it.biagini.crylog.core.NoiseSensitivity
 import it.biagini.crylog.core.Role
 import it.biagini.crylog.core.TransportState
-import it.biagini.crylog.parent.AlertState
 import it.biagini.crylog.parent.ContinuousListening
 import it.biagini.crylog.parent.DetectorLevel
 import it.biagini.crylog.parent.RemoteVideo
@@ -74,7 +73,6 @@ import it.biagini.crylog.ui.DetectionControls
 import it.biagini.crylog.ui.HeroCard
 import it.biagini.crylog.ui.HeroTone
 import it.biagini.crylog.ui.LevelChart
-import it.biagini.crylog.ui.NoticeCard
 import it.biagini.crylog.ui.NurseryPicker
 import it.biagini.crylog.ui.SettingSwitch
 import it.biagini.crylog.ui.SettingsCard
@@ -134,20 +132,10 @@ fun ListenTab(
         // Righe e card che compaiono solo quando serve: se non c'è niente da
         // dire, la pagina comincia direttamente dallo stato.
         Column(verticalArrangement = Arrangement.spacedBy(Space.Item)) {
-            // Un avviso partito mentre l'app è già aperta non ha una notifica
-            // da scartare sotto gli occhi: senza questo comando l'unico modo di
-            // zittirlo era aspettare il tetto dei cinque minuti.
-            val alerting by AlertState.active.collectAsStateWithLifecycle()
-            if (alerting) {
-                NoticeCard(text = "Avviso in corso.", severe = true) {
-                    OutlinedButton(onClick = viewModel::silenceAlert) { Text("Silenzia") }
-                }
-            }
-
             // Senza questi due gli avvisi si perdono in silenzio, e una riga
             // che si potesse scartare finirebbe scartata: sparisce da sola
             // quando il problema è risolto.
-            if (checks.losesAlerts) {
+            if (checks.losesAlerts(Role.PARENT)) {
                 StickyNotice(
                     text = "Gli avvisi possono andare persi: c'è qualcosa da sistemare.",
                     severe = true,
@@ -458,9 +446,9 @@ private fun elapsedSince(startedAt: Long, now: Long): String {
  *
  * Con il livello del rilevatore si vede la soglia vera, e quali suoni la
  * superano. Ma il grafico serve anche a dire se lo stream porta audio, e il
- * canale del livello puo' restare vivo mentre l'audio si e' fermato: in quel
+ * canale del livello può restare vivo mentre l'audio si è fermato: in quel
  * caso una curva che si muove rassicurerebbe proprio quando non deve. Quindi
- * vale solo finche' arrivano anche i campioni audio; altrimenti si torna a
+ * vale solo finché arrivano anche i campioni audio; altrimenti si torna a
  * quello dello stream, che si ferma con lui.
  */
 @Composable
@@ -494,7 +482,7 @@ private fun ParentLevelChart(showLevel: Boolean) {
     )
 }
 
-/** Oltre questo senza campioni, audio o del rilevatore, quel grafico non vale piu'. */
+/** Oltre questo senza campioni, audio o del rilevatore, quel grafico non vale più. */
 private const val FRESH_MS = 2_000L
 
 /**
@@ -502,8 +490,8 @@ private const val FRESH_MS = 2_000L
  *
  * I cursori partono da quello che il Nursery annuncia e lo seguono: se lo
  * cambia qualcun altro, in cameretta o da un altro Parent, si spostano anche
- * qui. Ogni scelta manda tutte e tre le impostazioni, perche' l'Hub le vuole
- * complete e perche' cosi' il Nursery non deve fondere niente.
+ * qui. Ogni scelta manda tutte e tre le impostazioni, perché l'Hub le vuole
+ * complete e perché così il Nursery non deve fondere niente.
  */
 @Composable
 private fun RemoteDetection(

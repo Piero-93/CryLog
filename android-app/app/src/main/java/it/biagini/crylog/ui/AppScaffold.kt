@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -107,17 +106,19 @@ fun AppScaffold(
             }
         }
 
-        // Il padding di sistema lo ha già messo lo Scaffold esterno, che
-        // include anche la barra dei gesti: ripeterlo qui alzerebbe la barra
-        // due volte.
-        NavigationBar(windowInsets = WindowInsets(0)) {
+        // Gli inset in basso li gestisce la barra stessa, così il suo colore
+        // arriva fino al bordo dello schermo: MainActivity non li mette per le
+        // schermate con le schede.
+        NavigationBar {
             tabs.forEach { tab ->
                 NavigationBarItem(
                     selected = tab == selected,
                     onClick = { selectedName = tab.name },
                     icon = {
                         val icon = @Composable {
-                            Icon(imageVector = tab.icon, contentDescription = tab.label)
+                            // Senza descrizione: l'etichetta c'è già, e TalkBack
+                            // leggerebbe il nome della scheda due volte.
+                            Icon(imageVector = tab.icon, contentDescription = null)
                         }
                         if (tab in badged) {
                             BadgedBox(

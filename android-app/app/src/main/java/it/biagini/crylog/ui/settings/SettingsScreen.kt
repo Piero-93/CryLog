@@ -49,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import it.biagini.crylog.core.Role
 import it.biagini.crylog.core.UpdateState
 import it.biagini.crylog.ui.SettingsCard
 import it.biagini.crylog.ui.Section
@@ -64,10 +65,9 @@ import it.biagini.crylog.ui.UpdateCard
  * Quello che cambia fra i due ruoli arriva come parametro, in particolare gli
  * avvisi prima di un'azione che ferma qualcosa.
  *
- * @param batteryNote perché l'ottimizzazione della batteria conta per questo
- *   ruolo; nullo se per questo ruolo, adesso, non conta e la riga non serve.
- * @param showAutostart l'avvio automatico serve a chi riceve le push, cioè al
- *   Parent Node: il Nursery Node le manda soltanto.
+ * @param role e [continuousListening] decidono quali righe servono: la regola
+ *   sta in [SystemChecks], la stessa del puntino e della riga fissa.
+ * @param batteryNote perché l'ottimizzazione della batteria conta per questo ruolo.
  * @param updateWarning se c'è, prima di scaricare un aggiornamento si chiede
  *   conferma: l'installazione ferma quello che il telefono sta facendo.
  * @param roleChangeWarning se c'è, il cambio di ruolo chiede conferma con
@@ -77,8 +77,9 @@ import it.biagini.crylog.ui.UpdateCard
 @Composable
 fun SettingsScreen(
     checks: SystemChecks,
-    batteryNote: String?,
-    showAutostart: Boolean,
+    role: Role,
+    continuousListening: Boolean,
+    batteryNote: String,
     update: UpdateState,
     onInstallUpdate: () -> Unit,
     updateWarning: String?,
@@ -105,7 +106,7 @@ fun SettingsScreen(
                     onAction = checks::openDndSettings,
                 )
 
-                if (batteryNote != null) {
+                if (checks.batteryMatters(role, continuousListening)) {
                     StatusRow(
                         title = "Batteria",
                         ok = checks.batteryExempt,
@@ -116,7 +117,7 @@ fun SettingsScreen(
                     )
                 }
 
-                if (showAutostart && checks.autostartApplies) {
+                if (checks.autostartMatters(role)) {
                     StatusRow(
                         title = "Avvio automatico",
                         ok = !checks.autostartPending,
@@ -126,6 +127,10 @@ fun SettingsScreen(
                             "te ne accorgi.",
                         actionLabel = "Apri le impostazioni",
                         onAction = checks::openAutostartSettings,
+                        // Android non dice se l'avvio automatico è concesso: la
+                        // schermata di sistema deve restare raggiungibile anche
+                        // dopo aver segnato "Fatto", per toglierlo se serve.
+                        reopenWhenOk = true,
                         secondaryLabel = if (checks.autostartPending) "Fatto" else null,
                         onSecondary = checks::markAutostartDone,
                     )
@@ -231,6 +236,7 @@ private fun StatusRow(
     problemText: String,
     actionLabel: String,
     onAction: () -> Unit,
+    reopenWhenOk: Boolean = false,
     secondaryLabel: String? = null,
     onSecondary: () -> Unit = {},
 ) {
@@ -252,9 +258,15 @@ private fun StatusRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (!ok || secondaryLabel != null) {
+            if (!ok || reopenWhenOk) {
                 Row(horizontalArrangement = Arrangement.spacedBy(Space.Tight)) {
-                    OutlinedButton(onClick = onAction) { Text(actionLabel) }
+                    // A riga a posto il pulsante resta ma più discreto: non è
+                    // più quello che si deve toccare.
+                    if (ok) {
+                        TextButton(onClick = onAction) { Text(actionLabel) }
+                    } else {
+                        OutlinedButton(onClick = onAction) { Text(actionLabel) }
+                    }
                     if (secondaryLabel != null) {
                         TextButton(onClick = onSecondary) { Text(secondaryLabel) }
                     }

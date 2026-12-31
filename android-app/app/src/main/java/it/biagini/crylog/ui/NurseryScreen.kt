@@ -31,10 +31,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -53,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.biagini.crylog.MainViewModel
 import it.biagini.crylog.core.ConnectionState
 import it.biagini.crylog.core.NoiseSensitivity
+import it.biagini.crylog.core.Role
 import it.biagini.crylog.ui.settings.SettingsScreen
 import it.biagini.crylog.ui.settings.rememberSystemChecks
 import it.biagini.crylog.core.RmsNoiseDetector
@@ -97,8 +95,8 @@ fun NurseryScreen(
     var cooldown by rememberSaveable { mutableStateOf(viewModel.noiseCooldownMs) }
     var audioOnly by rememberSaveable { mutableStateOf(viewModel.audioOnly) }
 
-    // Un Parent Node puo' cambiarle mentre la schermata e' aperta: i cursori
-    // devono seguirle, o mostrerebbero valori che il rilevatore non usa piu'.
+    // Un Parent Node può cambiarle mentre la schermata è aperta: i cursori
+    // devono seguirle, o mostrerebbero valori che il rilevatore non usa più.
     val remoteChange by NoiseMonitor.remoteChange.collectAsStateWithLifecycle()
     LaunchedEffect(remoteChange) {
         val settings = remoteChange?.settings ?: return@LaunchedEffect
@@ -120,7 +118,7 @@ fun NurseryScreen(
     val required = remember {
         buildList {
             add(Manifest.permission.RECORD_AUDIO)
-            // Serve solo se un Parent Node chiedera il video: senza, il
+            // Serve solo se un Parent Node chiederà il video: senza, il
             // monitoraggio funziona lo stesso.
             add(Manifest.permission.CAMERA)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -154,12 +152,7 @@ fun NurseryScreen(
         null
     }
 
-    // Sul Nursery Node l'avvio automatico non serve: non riceve push, è lui
-    // che le manda. Restano la batteria, che congela il monitoraggio, e il
-    // Non disturbare.
-    val needsAttention = update.canBeInstalled ||
-        !checks.dndGranted ||
-        !checks.batteryExempt
+    val needsAttention = update.canBeInstalled || checks.needsAttention(Role.NURSERY, false)
 
     // Cambiare scheda non tocca il monitoraggio: sta nel servizio in primo
     // piano, e questa schermata ne legge soltanto lo stato.
@@ -172,7 +165,7 @@ fun NurseryScreen(
             AppTab.MONITOR -> TabPage {
                 AppHeader(title = "Nursery Node", subtitle = deviceName, connection = connection)
 
-                if (!checks.dndGranted || !checks.batteryExempt) {
+                if (checks.losesAlerts(Role.NURSERY)) {
                     StickyNotice(
                         text = "Il monitoraggio o gli avvisi possono saltare: c'è qualcosa da sistemare.",
                         severe = true,
@@ -305,10 +298,11 @@ fun NurseryScreen(
 
             AppTab.SETTINGS -> SettingsScreen(
                 checks = checks,
+                role = Role.NURSERY,
+                continuousListening = false,
                 batteryNote = "Con l'ottimizzazione della batteria Android può congelare CryLog a " +
                     "schermo spento: il monitoraggio si ferma e i Parent Node lo sanno " +
                     "solo dopo un minuto e mezzo.",
-                showAutostart = false,
                 update = update,
                 onInstallUpdate = viewModel::installUpdate,
                 updateWarning = updateWarning,
@@ -336,29 +330,6 @@ fun NurseryScreen(
 }
 
 @Composable
-private fun StatusCard(armed: Boolean, connection: ConnectionState) {
-    // Verde solo quando il monitoraggio funziona davvero: in ascolto e con
-    // l'Hub raggiungibile. In ascolto senza Hub non e' uno stato tranquillo,
-    // e' un microfono acceso i cui avvisi non arrivano da nessuna parte.
-    val (text, container) = when {
-        !armed -> "Non sta ascoltando" to MaterialTheme.colorScheme.surfaceVariant
-        connection is ConnectionState.Connected ->
-            "In ascolto" to MaterialTheme.colorScheme.tertiaryContainer
-        connection is ConnectionState.Connecting ->
-            "In ascolto, connessione all'Hub…" to MaterialTheme.colorScheme.secondaryContainer
-        else ->
-            "In ascolto, ma senza Hub: gli avvisi non partono" to MaterialTheme.colorScheme.errorContainer
-    }
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = container),
-    ) {
-        Text(text, modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.bodyLarge)
-    }
-}
-
-@Composable
 private fun LevelMeter(levelDb: Double, thresholdDb: Double) {
     // Da -100..0 dBFS a 0..1, per avere una barra leggibile.
     val fraction = ((levelDb - RmsNoiseDetector.SILENCE_DB) / -RmsNoiseDetector.SILENCE_DB)
@@ -373,7 +344,7 @@ private fun LevelMeter(levelDb: Double, thresholdDb: Double) {
     val reading = "Livello %.0f dBFS, soglia %.0f dBFS".format(levelDb, thresholdDb)
 
     // Disegnato a mano e non con LinearProgressIndicator: quello anima ogni
-    // cambio di valore, ed e' pensato per un progresso che avanza, non per un
+    // cambio di valore, ed è pensato per un progresso che avanza, non per un
     // livello che si muove dieci volte al secondo. Ne usciva molle e in ritardo
     // sul suono.
     Canvas(

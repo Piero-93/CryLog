@@ -29,11 +29,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.viewModels
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.biagini.crylog.ui.CryLogApp
 import it.biagini.crylog.ui.CryLogTheme
@@ -66,10 +70,25 @@ class MainActivity : ComponentActivity() {
                 val state by viewModel.uiState.collectAsStateWithLifecycle()
 
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+                    // Le schermate con la barra a schede si occupano da sole
+                    // del bordo in basso: la barra di navigazione si estende
+                    // fino alla barra dei gesti, e con il padding qui sotto
+                    // resterebbe una striscia di un altro colore.
+                    val direction = LocalLayoutDirection.current
+                    val padding = if (state is UiState.Session) {
+                        PaddingValues(
+                            start = innerPadding.calculateStartPadding(direction),
+                            top = innerPadding.calculateTopPadding(),
+                            end = innerPadding.calculateEndPadding(direction),
+                        )
+                    } else {
+                        innerPadding
+                    }
+
                     CryLogApp(
                         viewModel = viewModel,
                         state = state,
-                        modifier = Modifier.padding(innerPadding),
+                        modifier = Modifier.padding(padding),
                     )
                 }
             }
