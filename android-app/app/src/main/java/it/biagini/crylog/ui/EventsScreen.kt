@@ -27,22 +27,19 @@ package it.biagini.crylog.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Hearing
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.WarningAmber
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import it.biagini.crylog.core.HubMessage
 import it.biagini.crylog.core.HubProtocol
@@ -56,9 +53,14 @@ import java.util.Locale
 @Composable
 fun EventsScreen(events: List<HubMessage>, modifier: Modifier = Modifier) {
     TabPage(modifier) {
-        Text("Eventi", style = MaterialTheme.typography.headlineSmall)
+        ScreenTitle("Eventi")
 
-        if (events.isEmpty()) {
+        // Tolti i messaggi che non sono eventi da mostrare, il resto si
+        // raggruppa per giorno: la lista arriva dal più recente.
+        val shown = events.filter { isShown(it) }
+        val days = shown.groupBy { dayOf(eventMoment(it)) }
+
+        if (shown.isEmpty()) {
             Text(
                 "Nessun evento ricevuto.",
                 style = MaterialTheme.typography.bodyMedium,
@@ -68,8 +70,26 @@ fun EventsScreen(events: List<HubMessage>, modifier: Modifier = Modifier) {
             // Colonna semplice e non lazy: gli eventi sono al massimo
             // MainViewModel.MAX_EVENTS, e una lista lazy dentro una colonna che
             // scorre non può misurarsi.
-            Column(verticalArrangement = Arrangement.spacedBy(Space.Tight)) {
-                events.forEach { event -> EventRow(event) }
+            days.forEach { (day, dayEvents) ->
+                Column(verticalArrangement = Arrangement.spacedBy(Space.Item)) {
+                    // L'intestazione serve solo quando i giorni sono più di uno:
+                    // con uno solo ripeterebbe quello che dice già l'orario.
+                    if (days.size > 1) {
+                        Text(
+                            dayLabel(day),
+                            modifier = Modifier.padding(start = 4.dp),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    ListGroup {
+                        dayEvents.forEachIndexed { index, event ->
+                            if (index > 0) ListDivider()
+                            EventRow(event)
+                        }
+                    }
+                }
             }
         }
     }
@@ -84,20 +104,54 @@ internal fun formatMoment(timestamp: Long): String {
     return moment.format(DateTimeFormatter.ofPattern(pattern, Locale.getDefault()))
 }
 
-@Composable
-private fun EventRow(event: HubMessage) {
+private fun eventMoment(event: HubMessage): Long? {
     val moment = when (event) {
         is HubMessage.Noise -> event.startedAt
         is HubMessage.NurseryOnline -> event.at
         is HubMessage.NurseryOffline -> event.lastSeen
         else -> null
     }
+    return moment?.takeIf { it > 0 }
+}
 
-    val text = when (event) {
-        is HubMessage.Noise -> {
-            val level = event.peakDb?.let { " (%.0f dB)".format(it) }.orEmpty()
-            "Rumore da ${event.nurseryName}$level"
-        }
+/**
+ * Quali messaggi sono eventi da mostrare. Gli altri (il signaling) sono traffico
+ * fra i telefoni; quelli senza orario (sessione, errori) finiscono sotto "Oggi".
+ */
+private fun isShown(event: HubMessage): Boolean =
+    event is HubMessage.Noise || event is HubMessage.NurseryOnline ||
+        event is HubMessage.NurseryOffline || event is HubMessage.Welcome ||
+        event is HubMessage.Failure || event is HubMessage.Unsupported
+
+private fun dayOf(moment: Long?): LocalDate =
+    if (moment == null) {
+        LocalDate.now(ZoneId.systemDefault())
+    } else {
+        Instant.ofEpochMilli(moment).atZone(ZoneId.systemDefault()).toLocalDate()
+    }
+
+private fun dayLabel(day: LocalDate): String {
+    val today = LocalDate.now(ZoneId.systemDefault())
+    return when (day) {
+        today -> "Oggi"
+        today.minusDays(1) -> "Ieri"
+        else -> day.format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.getDefault()))
+            .replaceFirstChar { it.titlecase(Locale.getDefault()) }
+    }
+}
+
+/** "3 min" di durata, dal minuto in su; sotto, i secondi. */
+private fun formatDuration(ms: Long): String {
+    val seconds = (ms / 1000).coerceAtLeast(1)
+    return if (seconds < 60) "$seconds s" else "${seconds / 60} min"
+}
+
+@Composable
+private fun EventRow(event: HubMessage) {
+    val moment = eventMoment(event)
+
+    val title = when (event) {
+        is HubMessage.Noise -> "Rumore da ${event.nurseryName}"
         is HubMessage.NurseryOnline -> "${event.nurseryName} è online"
         is HubMessage.NurseryOffline -> when (event.reason) {
             "timeout" -> "${event.nurseryName} non risponde più"
@@ -112,41 +166,48 @@ private fun EventRow(event: HubMessage) {
         else -> return
     }
 
-    val icon = when (event) {
-        is HubMessage.Noise -> Icons.Default.VolumeUp
-        is HubMessage.NurseryOnline -> Icons.Default.Hearing
-        is HubMessage.NurseryOffline -> Icons.Default.WarningAmber
-        else -> Icons.Default.Info
+    // Il sottotitolo usa solo quello che l'evento porta davvero: l'orario, e per
+    // un rumore anche la durata e il picco quando ci sono.
+    val subtitle = when (event) {
+        is HubMessage.Noise -> buildList {
+            moment?.let { add(formatMoment(it)) }
+            event.endedAt?.let { end -> add(formatDuration(end - event.startedAt)) }
+            event.peakDb?.let { add("%.0f dB".format(it)) }
+        }.joinToString(" · ").ifEmpty { null }
+        else -> moment?.let { formatMoment(it) }
     }
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (event is HubMessage.NurseryOffline) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                modifier = Modifier.size(20.dp),
-            )
-            Text(text, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            if (moment != null && moment > 0) {
-                Text(
-                    formatMoment(moment),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+    val icon: ImageVector
+    val container: Color
+    val content: Color
+    when (event) {
+        is HubMessage.Noise -> {
+            icon = Icons.Default.VolumeUp
+            container = MaterialTheme.colorScheme.amberContainer
+            content = MaterialTheme.colorScheme.onAmberContainer
+        }
+        is HubMessage.NurseryOnline -> {
+            icon = Icons.Default.Hearing
+            container = MaterialTheme.colorScheme.tertiaryContainer
+            content = MaterialTheme.colorScheme.onTertiaryContainer
+        }
+        is HubMessage.NurseryOffline, is HubMessage.Failure -> {
+            icon = Icons.Default.WarningAmber
+            container = MaterialTheme.colorScheme.errorContainer
+            content = MaterialTheme.colorScheme.onErrorContainer
+        }
+        else -> {
+            icon = Icons.Default.Info
+            container = MaterialTheme.colorScheme.surfaceContainerHighest
+            content = MaterialTheme.colorScheme.onSurfaceVariant
         }
     }
+
+    ListRow(
+        icon = icon,
+        title = title,
+        description = subtitle,
+        iconContainer = container,
+        iconContent = content,
+    )
 }
