@@ -282,6 +282,12 @@ With **no proxy in front** leave it unset, because then the header is written by
 forged to dodge the limit; a forged address can never lock out someone with a valid token, since
 valid tokens are exempt from the wrong-token limit.
 
+One more thing about the provided compose file: the sidecar publishes port `30050` on the LAN, and
+a client that reaches the Hub there directly writes its own `X-Forwarded-For`. With
+`CRYLOG_TRUST_PROXY=1` that lets someone on the home network dodge the `/pair` attempt limit by
+changing the header. Valid tokens stay exempt from the wrong-token limit, so nobody who is paired
+is locked out.
+
 Three things sink this setup, always the same three:
 
 - **The redirect from `/crylog` to `/crylog/` is not decoration.** Without the trailing slash the
@@ -426,7 +432,7 @@ Over the WebSocket, from a device:
 | Message | Payload |
 |---|---|
 | `heartbeat` | — |
-| `noise` | `startedAt`, optional `endedAt`, optional `peakDb`. `endedAt` before `startedAt`, is refused with `invalid_ended_at`. Times more than a day away from the Hub's clock do not lose the alert: it goes out with the Hub's own time, and the Hub logs a warning |
+| `noise` | `startedAt`, optional `endedAt`, optional `peakDb`. An `endedAt` before `startedAt` (a clock step in the middle of an event) is clamped to `startedAt`, and the Hub logs a warning. Times more than a day away from the Hub's clock do not lose the alert: it goes out with the Hub's own time, and the Hub logs a warning |
 | `signal` | `to`, `payload` — WebRTC offer, answer or ICE candidate, opaque to the Hub |
 | `fcm-token` | `token` |
 | `detection` | Nursery Node only: `thresholdDb` (−60 to −5), `minDurationMs` (100–10000), `cooldownMs` (5000–3600000), optional `changedBy` |

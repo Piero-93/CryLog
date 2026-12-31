@@ -125,7 +125,7 @@ test('un token del dispositivo non più valido viene segnalato per la rimozione'
     if (url.includes('oauth2')) {
       return { ok: true, json: async () => ({ access_token: 'abc', expires_in: 3600 }) }
     }
-    return { ok: false, status: 404 }
+    return { ok: false, status: 404, json: async () => ({ error: { status: 'NOT_FOUND', details: [{ errorCode: 'UNREGISTERED' }] } }) }
   }
 
   const silent = { info() {}, warn() {}, error() {} }
@@ -288,4 +288,18 @@ test('invii concorrenti condividono lo stesso rinnovo del token di accesso', asy
   await Promise.all([sender.send('a', 'e1'), sender.send('b', 'e1'), sender.send('c', 'e1')])
   assert.equal(calls.tokens, 1)
   assert.equal(calls.sends, 3)
+})
+
+test('un 404 senza UNREGISTERED o NOT_FOUND nel corpo non fa dimenticare il token', async () => {
+  for (const status of [404, 403]) {
+    const { fetchImpl } = fakeGoogle(() => failure(status, { status: 'PERMISSION_DENIED', message: 'project id sbagliato' }))
+    const sender = createFcmSender({ credentials, fetchImpl, log: quiet })
+    assert.equal(await sender.send('token', 'e1'), true, `HTTP ${status}`)
+  }
+})
+
+test('un 404 con NOT_FOUND nel corpo fa dimenticare il token', async () => {
+  const { fetchImpl } = fakeGoogle(() => failure(404, { status: 'NOT_FOUND' }))
+  const sender = createFcmSender({ credentials, fetchImpl, log: quiet })
+  assert.equal(await sender.send('token', 'e1'), false)
 })

@@ -256,16 +256,17 @@ export function attachWebSocket({ server, db, config, registry, fcm, log = conso
           connection.send(error('role_not_allowed'))
           return
         }
-        if (message.endedAt !== null && message.endedAt < message.startedAt) {
-          log.warn(`evento rumore di "${device.name}" (${device.id}) con endedAt prima di startedAt, scartato`)
-          connection.send(error('invalid_ended_at'))
-          return
-        }
         // Un orologio sballato non deve far perdere l'allarme: con orari fuori
         // margine l'avviso parte lo stesso, con l'ora dell'Hub al posto di
         // quella del telefono.
         const outOfRange = (at) => Math.abs(at - now()) > NOISE_TIME_MARGIN_MS
         let { startedAt, endedAt } = message
+        // Un salto dell'orologio (NTP) a metà evento può far finire prima di
+        // cominciare: l'allarme non si perde per questo, si pareggia la fine.
+        if (endedAt !== null && endedAt < startedAt) {
+          log.warn(`evento rumore di "${device.name}" (${device.id}) con endedAt prima di startedAt, uso startedAt`)
+          endedAt = startedAt
+        }
         if (outOfRange(startedAt) || (endedAt !== null && outOfRange(endedAt))) {
           log.warn(`orari dell'evento rumore di "${device.name}" (${device.id}) fuori margine, uso l'ora dell'Hub`)
           startedAt = now()

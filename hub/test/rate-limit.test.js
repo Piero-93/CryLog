@@ -216,7 +216,7 @@ test('oltre il limite gli eventi rumore di un Nursery Node vengono scartati', as
   }
 })
 
-test('un evento rumore con endedAt prima di startedAt viene rifiutato', async () => {
+test('un evento rumore con endedAt prima di startedAt parte con endedAt pari a startedAt', async () => {
   const warnings = []
   const h = await startHub({}, { info() {}, error() {}, warn: (m) => warnings.push(m) })
   try {
@@ -229,12 +229,11 @@ test('un evento rumore con endedAt prima di startedAt viene rifiutato', async ()
 
     const now = Date.now()
     nurseryWs.ws.send(JSON.stringify({ type: 'noise', startedAt: now, endedAt: now - 1000 }))
-    assert.equal((await nurseryWs.next('error')).code, 'invalid_ended_at')
-    assert.equal(await parentWs.next('noise', 200), null)
-    assert.ok(warnings.some((m) => m.includes(nursery.deviceId)), 'il rifiuto è nel log con l\'id')
-
-    nurseryWs.ws.send(JSON.stringify({ type: 'noise', startedAt: now - 1000, endedAt: now }))
-    assert.ok(await parentWs.next('noise'), 'un evento coerente passa')
+    const noise = await parentWs.next('noise')
+    assert.ok(noise, 'l\'allarme non si perde')
+    assert.equal(noise.startedAt, now)
+    assert.equal(noise.endedAt, now)
+    assert.ok(warnings.some((m) => m.includes(nursery.deviceId)), 'è nel log con l\'id')
     nurseryWs.ws.close()
     parentWs.ws.close()
   } finally {

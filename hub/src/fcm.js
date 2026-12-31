@@ -200,11 +200,8 @@ export function createFcmSender({
 
         if (res.ok) return true
 
-        if (res.status === 404) {
-          log.warn(`token FCM non piu' valido, verra' dimenticato`)
-          return false
-        }
-
+        // Nemmeno il 404 basta da solo: lo dà anche un project id sbagliato, e
+        // per quello non si devono cancellare i token di tutti. Decide il corpo.
         if (res.status !== 403 && res.status < 500 && res.status !== 401 && res.status !== 429) {
           const statuses = await errorStatuses(res)
           if (statuses.some((status) => DEAD_TOKEN_STATUSES.has(status))) {
