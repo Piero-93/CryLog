@@ -26,6 +26,7 @@ package it.biagini.crylog
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.viewModels
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,12 +35,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import it.biagini.crylog.ui.CryLogApp
 import it.biagini.crylog.ui.CryLogTheme
 import it.biagini.crylog.parent.AlertState
 
 class MainActivity : ComponentActivity() {
+    // Lo stesso ViewModel che la schermata ottiene con viewModel(): vivono entrambi nell'attività.
+    private val viewModel: MainViewModel by viewModels()
+
     /**
      * Tornare nell'app zittisce l'avviso.
      *
@@ -51,6 +54,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         AlertState.dismiss()
+        // Aprire l'app è il momento giusto per chiedere all'Hub se c'è di meglio.
+        viewModel.checkForUpdate()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -58,7 +63,6 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             CryLogTheme {
-                val viewModel: MainViewModel = viewModel()
                 val state by viewModel.uiState.collectAsStateWithLifecycle()
 
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->

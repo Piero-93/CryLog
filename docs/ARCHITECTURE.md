@@ -125,6 +125,18 @@ muting a noise must never be mistaken for nobody watching.
 The FCM payload carries only an event id. No audio, no measurements, no content — the notification
 is a doorbell, not a message.
 
+### The APK travels inside the Hub image
+
+Phones update from the Hub, so they only ever talk to the Hub, at home or over the tailnet. The Hub
+could have fetched the APK from GitHub at run time, and the release workflow bakes it into the image
+instead: the Hub never needs the internet, there is no cache, token or rate limit to manage, and the
+APK is always the same version as the Hub that serves it. The cost is the order — update the Hub,
+then the phones — and 22 MB of image. `release.yml` therefore builds the APK first and the image after
+it, and a failed APK means no image: the two must not diverge. The Hub checks size and hash against
+`manifest.json` before offering anything, and the phone checks them again before asking Android to
+install. Replacing the package kills the process, so the install outcome comes back to a receiver and
+not to the code that started it.
+
 ### The Parent Node has no foreground service by default
 
 Continuous listening is opt-in. Without it, the Parent Node holds no wakelock and no service: the

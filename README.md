@@ -345,6 +345,12 @@ Install `crylog-<version>.apk` from the
 both `arm64-v8a` and `armeabi-v7a`, so it installs on 32-bit phones too — there are plenty still
 running Android 10.
 
+After that first install, the app updates itself. The Hub image carries the APK of its own release, and
+when you open the app it asks the Hub whether that APK is newer than the installed one. If it is, a
+card offers **Download and install**: the phone fetches the file from the Hub only, checks its size and
+hash, and hands it to Android, which asks you to confirm. So the order is: update the Hub, then the
+phones. The first time, Android asks for the *Install unknown apps* permission for CryLog.
+
 To build it yourself: open `android-app/` in Android Studio, or
 
 ```sh
@@ -396,6 +402,8 @@ token, as marked.
 | `GET` | `/devices` | device or admin | the registry, with online status |
 | `DELETE` | `/devices/{id}` | admin | unpairs a device |
 | `POST` | `/device/role` | device | changes role and name without re-pairing |
+| `GET` | `/app/latest` | device | the APK this image carries: `version`, `versionCode`, `size`, `sha256`; 404 if it has none |
+| `GET` | `/app/crylog.apk` | device | the file itself |
 | `GET` | `/events` | device or admin | noise history. `?limit=` 1–500, default 50; `?nurseryId=` |
 | — | `/ws` | device | the WebSocket below |
 
@@ -536,6 +544,11 @@ Beyond the plan:
 - **Snoozing alerts only exists in the app.** The Hub sends every alert to every Parent Node and
   the phone discards it, so a snoozed phone is still woken by the push for a moment, and the page
   the Hub serves in a browser has no snooze.
+- **In-app updates need the Hub to be updated first**, and only work on the release-signed APK: a
+  debug build has another signature and Android refuses to install over it. Updating a Nursery Node
+  that is monitoring stops it until the app is opened again, and the app asks before doing it.
+  On Xiaomi phones Mi Protect shows a "risky app" screen the first time: tap *Scansiona* (scan) and the
+  install goes on; if it times out the app says so and you can try again.
 - **Not publishable on F-Droid.** FCM's proprietary library is not permitted in F-Droid builds.
 - **CryLog is not a medical device** and is not a substitute for supervision.
 

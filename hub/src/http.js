@@ -26,6 +26,7 @@ import {
 } from './pairing.js'
 import { ROLES } from './protocol.js'
 import { PAIRING_PAGE } from './ui.js'
+import { sendApk } from './update.js'
 
 const MAX_BODY_BYTES = 8 * 1024
 
@@ -65,7 +66,7 @@ export const bearerToken = (req) => {
   return token.length > 0 ? token : null
 }
 
-export function createHttpHandler({ db, config, adminToken, registry, log, startedAt, now = Date.now }) {
+export function createHttpHandler({ db, config, adminToken, registry, log, startedAt, appRelease = null, now = Date.now }) {
   const requireDevice = (req) => {
     const token = bearerToken(req)
     if (!token) return null
@@ -172,6 +173,22 @@ export function createHttpHandler({ db, config, adminToken, registry, log, start
         online: registry.isOnline(d.id),
       }))
       return send(res, 200, { devices })
+    }
+
+    // L'aggiornamento dell'app: l'APK che questa immagine porta con sé. Solo
+    // per i dispositivi accoppiati, come /devices: un APK firmato non è un
+    // segreto, ma non c'è motivo di offrirlo a chi non è in casa.
+    if (method === 'GET' && path === '/app/latest') {
+      if (!requireDevice(req)) return send(res, 401, { error: 'unauthorized' })
+      if (!appRelease) return send(res, 404, { error: 'no_apk' })
+      const { version, versionCode, size, sha256 } = appRelease
+      return send(res, 200, { version, versionCode, size, sha256 })
+    }
+
+    if (method === 'GET' && path === '/app/crylog.apk') {
+      if (!requireDevice(req)) return send(res, 401, { error: 'unauthorized' })
+      if (!appRelease) return send(res, 404, { error: 'no_apk' })
+      return sendApk(res, appRelease)
     }
 
     if (method === 'DELETE' && path.startsWith('/devices/')) {

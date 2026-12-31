@@ -21,6 +21,7 @@ import { createHttpHandler } from './http.js'
 import { attachWebSocket } from './ws.js'
 import { createFcmSender } from './fcm.js'
 import { createWatchdog } from './watchdog.js'
+import { loadAppRelease } from './update.js'
 
 const SILENT = { info() {}, warn() {}, error() {} }
 
@@ -29,7 +30,11 @@ const SILENT = { info() {}, warn() {}, error() {} }
 export function createHub({ config, db, adminToken, fcm = createFcmSender(), log = console, now = Date.now }) {
   const startedAt = now()
   const registry = createRegistry()
-  const handle = createHttpHandler({ db, config, adminToken, registry, log, startedAt, now })
+  const { release: appRelease, reason: noApkReason } = loadAppRelease(config.apkDir ?? './apk')
+  if (appRelease) log.info(`APK ${appRelease.version} pronto per l'aggiornamento dei telefoni`)
+  else log.info(`aggiornamento dell'app non disponibile: ${noApkReason}`)
+
+  const handle = createHttpHandler({ db, config, adminToken, registry, log, startedAt, appRelease, now })
 
   const server = createServer((req, res) => {
     handle(req, res).catch((err) => {

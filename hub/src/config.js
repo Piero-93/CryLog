@@ -48,5 +48,9 @@ export const config = {
 
   // Percorso della service account per le push. Assente = niente FCM, e l'Hub
   // funziona lo stesso: le notifiche arrivano solo ai Parent Node connessi.
+  // Dove l'immagine tiene l'APK da offrire ai telefoni (vedi update.js). Senza
+  // nulla dentro, l'Hub funziona lo stesso e non offre aggiornamenti.
+  apkDir: process.env.CRYLOG_APK_DIR ?? './apk',
+
   fcmCredentialsPath: process.env.CRYLOG_FCM_CREDENTIALS ?? null,
 }

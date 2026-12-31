@@ -8,9 +8,14 @@ RUN npm ci --omit=dev && npm cache clean --force
 
 COPY src ./src
 
+# L'APK della release, che l'Hub offre ai telefoni (vedi src/update.js). In una
+# build a mano la cartella contiene solo .gitkeep e l'Hub non offre nulla.
+COPY apk ./apk
+
 ENV NODE_ENV=production \
     CRYLOG_PORT=8080 \
-    CRYLOG_DATA_DIR=/data
+    CRYLOG_DATA_DIR=/data \
+    CRYLOG_APK_DIR=/app/apk
 
 RUN mkdir -p /data && chown -R node:node /data
 USER node
