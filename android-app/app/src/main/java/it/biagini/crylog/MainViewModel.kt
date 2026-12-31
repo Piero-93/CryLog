@@ -32,6 +32,8 @@ import it.biagini.crylog.core.AlertSnooze
 import it.biagini.crylog.core.ConnectionState
 import it.biagini.crylog.core.UpdateState
 import it.biagini.crylog.core.DetectionSettings
+import it.biagini.crylog.core.EventLog
+import it.biagini.crylog.core.SignalFailure
 import it.biagini.crylog.core.HubMessage
 import it.biagini.crylog.core.HubProtocol
 import it.biagini.crylog.core.NurseryChoice
@@ -286,7 +288,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         _uiState.update { current ->
             if (current !is UiState.Session) return@update current
-            current.copy(events = (listOf(message) + current.events).take(MAX_EVENTS))
+            current.copy(events = EventLog.prepend(current.events, message))
         }
     }
 
@@ -538,11 +540,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 Log.w(TAG, "signaling non consegnato: ${message.reason}")
                 // Fermarsi e basta riportava allo stato iniziale senza una
                 // parola, e sembrava che il tocco non fosse arrivato.
-                val why = when (message.reason) {
-                    "offline" -> "Il Nursery Node non è collegato"
-                    "unknown_device" -> "Il Nursery Node non risulta più accoppiato"
-                    else -> "Il Nursery Node non è raggiungibile"
-                }
+                val why = SignalFailure.describe(message.reason)
                 viewModelScope.launch { transport?.fail(why) }
             }
 
@@ -617,11 +615,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 .onSuccess { history ->
                     _uiState.update { current ->
                         if (current !is UiState.Session) return@update current
-                        val liveIds = current.events.mapNotNull { (it as? HubMessage.Noise)?.id }.toSet()
-                        current.copy(
-                            events = (current.events + history.filter { it.id !in liveIds })
-                                .take(MAX_EVENTS),
-                        )
+                        current.copy(events = EventLog.merge(current.events, history))
                     }
                 }
                 .onFailure { Log.w(TAG, "cronologia non caricata: ${it.message}") }
@@ -1006,8 +1000,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private companion object {
         /** Errori dell'Hub che riguardano il codice, non il ruolo. */
         val CODE_ERRORS = setOf("unknown_code", "already_used", "expired", "invalid_code_format")
-
-        const val MAX_EVENTS = 50
 
         /** Il tempo perche' la chiusura "fermato a mano" arrivi all'Hub prima del cambio di ruolo. */
         const val STOP_ANNOUNCE_MS = 1_500L
