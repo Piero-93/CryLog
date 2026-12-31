@@ -89,19 +89,28 @@ you can read with `sqlite3`.
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="screenshots/nursery.jpg" alt="Nursery Node, armed and being listened to"></td>
-    <td width="50%" valign="top"><img src="screenshots/parent.jpg" alt="Parent Node, listening, with the event log"></td>
+    <td width="33%" valign="top"><img src="screenshots/nursery.jpg" alt="Nursery Node, monitoring"></td>
+    <td width="33%" valign="top"><img src="screenshots/parent.jpg" alt="Parent Node, listening"></td>
+    <td width="33%" valign="top"><img src="screenshots/events.jpg" alt="Parent Node, event log"></td>
   </tr>
   <tr>
     <td valign="top"><strong>Nursery Node.</strong> The last 30 seconds of level, the threshold as a
-    dashed line, and each detected event marked on it — so a sensitivity that is wrong is visible
-    rather than guessed at. Detection is tuned in the words a tired parent has at 3 a.m.: lower it
-    if there are false alarms, raise it if the child is not heard.</td>
-    <td valign="top"><strong>Parent Node.</strong> Live audio from the nursery with the measured
-    level, continuous listening as one switch, and an event log that records the nursery going
-    offline and coming back — not only the crying.</td>
+    dashed line and a meter: a sensitivity that is wrong is visible rather than guessed at.
+    Detection is tuned in the words a tired parent has at 3 a.m.</td>
+    <td valign="top"><strong>Parent Node, listening.</strong> The same chart stays on screen while
+    you listen, with the threshold, and one button to stop.</td>
+    <td valign="top"><strong>Events.</strong> The noises, and also the nursery going offline and
+    coming back: not only the crying.</td>
   </tr>
 </table>
+
+The screenshots come from an emulator with no microphone, so the level chart is flat. The Parent
+Node has four tabs (Listen, Notifications, Events, Settings) and the Nursery Node two
+(Monitoring, Settings); the Settings are the same for both.
+
+The Hub also serves a Parent Node in the browser, on the same address:
+
+<img src="screenshots/hub.jpg" alt="The Parent Node page served by the Hub" width="720">
 
 The interface is in Italian. See [Known limitations](#known-limitations).
 
