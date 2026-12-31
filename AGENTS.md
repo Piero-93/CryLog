@@ -26,6 +26,7 @@ android-app/app/src/main/java/it/biagini/crylog/
   hub/        WebSocket and REST client, paired-device storage
   ui/         Compose screens, Material 3 theme
 hub/src/      index.js, db.js, ws.js, pairing.js, fcm.js, protocol.js, ui.js
+hub/src/ui/   the page ui.js serves, in pieces: style, one file per tab, script/
 docs/         ARCHITECTURE.md
 ```
 
