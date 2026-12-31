@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -291,7 +292,7 @@ private fun StatusRow(
                     if (ok) {
                         TextButton(onClick = onAction) { Text(actionLabel) }
                     } else {
-                        OutlinedButton(onClick = onAction) { Text(actionLabel) }
+                        FilledTonalButton(onClick = onAction) { Text(actionLabel) }
                     }
                     if (secondaryLabel != null) {
                         TextButton(onClick = onSecondary) { Text(secondaryLabel) }

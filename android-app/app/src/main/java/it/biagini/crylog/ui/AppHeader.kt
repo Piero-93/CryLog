@@ -32,11 +32,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -51,22 +50,44 @@ import androidx.compose.ui.unit.dp
 import it.biagini.crylog.R
 import it.biagini.crylog.core.ConnectionState
 
+/**
+ * La testata di una scheda: titolo grande, sottotitolo e stato dell'Hub.
+ *
+ * [titleContent] sostituisce il titolo quando il titolo stesso è una scelta
+ * (il nome della cameretta, che con più Nursery Node apre l'elenco).
+ */
 @Composable
-fun AppHeader(title: String, subtitle: String, connection: ConnectionState?) {
+fun AppHeader(
+    title: String,
+    subtitle: String,
+    connection: ConnectionState?,
+    logo: Boolean = false,
+    titleContent: (@Composable () -> Unit)? = null,
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Image(
-            painter = painterResource(R.drawable.ic_launcher_art),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)),
-        )
+        if (logo) {
+            Image(
+                painter = painterResource(R.drawable.ic_launcher_art),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(48.dp).clip(MaterialTheme.shapes.medium),
+            )
+        }
 
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            if (titleContent != null) {
+                titleContent()
+            } else {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
             if (subtitle.isNotBlank()) {
                 Text(
                     subtitle,
@@ -91,8 +112,8 @@ private fun ConnectionDot(connection: ConnectionState) {
         )
         ConnectionState.Connecting -> Triple(
             "Connessione…",
-            MaterialTheme.colorScheme.secondaryContainer,
-            MaterialTheme.colorScheme.onSecondaryContainer,
+            MaterialTheme.colorScheme.amberContainer,
+            MaterialTheme.colorScheme.onAmberContainer,
         )
         else -> Triple(
             "Offline",
@@ -101,12 +122,12 @@ private fun ConnectionDot(connection: ConnectionState) {
         )
     }
 
-    Surface(color = container, shape = CircleShape) {
+    Surface(color = container, shape = PillShape) {
         Text(
             label,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelLarge,
             color = content,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
         )
     }
 }
@@ -134,7 +155,7 @@ fun ConnectionBanner(connection: ConnectionState, onReconnect: () -> Unit) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(label, style = MaterialTheme.typography.bodyLarge)
             if (showRetry) {
-                OutlinedButton(onClick = onReconnect) { Text("Riprova") }
+                FilledTonalButton(onClick = onReconnect) { Text("Riprova") }
             }
         }
     }

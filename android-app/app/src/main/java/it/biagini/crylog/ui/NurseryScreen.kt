@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -249,7 +250,7 @@ fun NurseryScreen(
                         Button(
                             onClick = onClick,
                             modifier = Modifier.fillMaxWidth().height(64.dp),
-                            shape = MaterialTheme.shapes.extraLarge,
+                            shape = PillShape,
                         ) {
                             Icon(Icons.Default.Mic, contentDescription = null, modifier = Modifier.size(24.dp))
                             Spacer(Modifier.width(12.dp))
@@ -297,7 +298,7 @@ fun NurseryScreen(
                                 "anche se chiedono il video.",
                             severe = true,
                         ) {
-                            OutlinedButton(
+                            FilledTonalButton(
                                 onClick = { cameraLauncher.launch(Manifest.permission.CAMERA) },
                             ) {
                                 Text("Consenti la fotocamera")

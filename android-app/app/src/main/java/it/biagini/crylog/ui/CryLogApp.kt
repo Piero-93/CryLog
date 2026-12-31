@@ -140,11 +140,12 @@ private fun RoleCard(
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
             containerColor = if (chosen) {
-                MaterialTheme.colorScheme.secondaryContainer
+                MaterialTheme.colorScheme.primaryContainer
             } else {
-                MaterialTheme.colorScheme.surfaceVariant
+                MaterialTheme.colorScheme.surfaceContainer
             },
         ),
         border = if (chosen) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
@@ -190,7 +191,7 @@ private fun ConnectForm(
             .padding(Space.Screen),
         verticalArrangement = Arrangement.spacedBy(Space.Section),
     ) {
-        AppHeader(title = "CryLog", subtitle = "", connection = null)
+        AppHeader(title = "CryLog", subtitle = "", connection = null, logo = true)
 
         Column(verticalArrangement = Arrangement.spacedBy(Space.Tight)) {
             Text("Collega all'Hub", style = MaterialTheme.typography.headlineSmall)
@@ -302,7 +303,7 @@ private fun RoleForm(
             .padding(Space.Screen),
         verticalArrangement = Arrangement.spacedBy(Space.Section),
     ) {
-        AppHeader(title = "CryLog", subtitle = "", connection = null)
+        AppHeader(title = "CryLog", subtitle = "", connection = null, logo = true)
 
         Column(verticalArrangement = Arrangement.spacedBy(Space.Tight)) {
             Text(title, style = MaterialTheme.typography.headlineSmall)

@@ -34,98 +34,103 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 
 /**
- * La palette di CryLog, costruita sull'indigo dell'icona.
+ * La palette di CryLog: una luce notturna calda.
+ *
+ * Il Parent Node si usa soprattutto al buio e fuori casa, quindi il tema scuro
+ * è il caso principale: fondo antracite appena caldo, testo non bianco puro
+ * per non abbagliare, un solo accento ambra per ciò che si tocca.
  *
  * Niente colori dinamici, che pure sarebbero gratis su Android 12 e piacciono.
- * In questa app il colore porta informazione: rosso vuol dire che nessuno sta
- * ascoltando, e il contenitore acceso vuol dire che l'audio arriva. Presi dallo
- * sfondo del telefono quei significati cambiano da dispositivo a dispositivo, e
- * uno stato che non si riconosce a colpo d'occhio non serve a niente.
+ * In questa app il colore porta informazione: verde salvia vuol dire che
+ * funziona, rosso morbido che nessuno sta ascoltando o che qualcosa va
+ * sistemato, ambra (la stessa dell'accento, più scura) che serve un'occhiata.
+ * Presi dallo sfondo del telefono quei significati cambiano da dispositivo a
+ * dispositivo, e uno stato che non si riconosce a colpo d'occhio non serve a
+ * niente.
+ *
+ * Il verde si usa solo per lo stato, mai come decorazione.
  */
-private val Brand = Color(0xFF1C2B4C)
-
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF2E4A7D),
+    primary = Color(0xFF8A4F00),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFD8E2FF),
-    onPrimaryContainer = Color(0xFF001A41),
+    primaryContainer = Color(0xFFFFDDB8),
+    onPrimaryContainer = Color(0xFF2C1600),
 
-    secondary = Color(0xFF565E71),
+    secondary = Color(0xFF6B5A45),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFDAE2F9),
-    onSecondaryContainer = Color(0xFF131C2B),
+    secondaryContainer = Color(0xFFEDE0D0),
+    onSecondaryContainer = Color(0xFF3B2F20),
 
-    tertiary = Color(0xFF3C6A4B),
+    tertiary = Color(0xFF2F6B43),
     onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFBEF0C9),
-    onTertiaryContainer = Color(0xFF00210E),
+    tertiaryContainer = Color(0xFFCBEBD2),
+    onTertiaryContainer = Color(0xFF0B2E18),
 
-    error = Color(0xFFBA1A1A),
+    error = Color(0xFFB3261E),
     onError = Color.White,
-    errorContainer = Color(0xFFFFDAD6),
-    onErrorContainer = Color(0xFF410002),
+    errorContainer = Color(0xFFFADBD6),
+    onErrorContainer = Color(0xFF410E0B),
 
-    background = Color(0xFFFDFBFF),
-    onBackground = Color(0xFF1A1B1F),
-    surface = Color(0xFFFDFBFF),
-    onSurface = Color(0xFF1A1B1F),
-    surfaceVariant = Color(0xFFE1E2EC),
-    onSurfaceVariant = Color(0xFF44474F),
+    background = Color(0xFFFBF6F0),
+    onBackground = Color(0xFF2A2420),
+    surface = Color(0xFFFBF6F0),
+    onSurface = Color(0xFF2A2420),
+    surfaceVariant = Color(0xFFEDE3D6),
+    onSurfaceVariant = Color(0xFF675E54),
 
-    // I cinque livelli di contenitore: sono loro a dare profondita' senza
-    // bordi. Prima esisteva un grigio solo, e una casella dentro una card dello
-    // stesso grigio semplicemente spariva.
-    surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF7F4FA),
-    surfaceContainer = Color(0xFFF1EEF5),
-    surfaceContainerHigh = Color(0xFFEBE8EF),
-    surfaceContainerHighest = Color(0xFFE5E2EA),
-    surfaceBright = Color(0xFFFDFBFF),
-    surfaceDim = Color(0xFFDDD9E0),
+    // I livelli di contenitore danno profondità senza bordi: una casella dentro
+    // una card dello stesso colore semplicemente sparirebbe. Qui sono tutti
+    // "carta", un po' più scura a ogni gradino.
+    surfaceContainerLowest = Color(0xFFFFFCF8),
+    surfaceContainerLow = Color(0xFFF6EFE6),
+    surfaceContainer = Color(0xFFF1E9DE),
+    surfaceContainerHigh = Color(0xFFEBE2D6),
+    surfaceContainerHighest = Color(0xFFE4DACD),
+    surfaceBright = Color(0xFFFBF6F0),
+    surfaceDim = Color(0xFFDDD3C6),
 
-    outline = Color(0xFF74777F),
-    outlineVariant = Color(0xFFC4C6D0),
+    outline = Color(0xFF857A6D),
+    outlineVariant = Color(0xFFD9CEBF),
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFFAEC6FF),
-    onPrimary = Color(0xFF002E69),
-    // Il colore dell'icona, al suo posto: al buio è il fondo di ciò che conta.
-    primaryContainer = Brand,
-    onPrimaryContainer = Color(0xFFD8E2FF),
+    primary = Color(0xFFF3B57A),
+    onPrimary = Color(0xFF3B2200),
+    primaryContainer = Color(0xFF4A3319),
+    onPrimaryContainer = Color(0xFFFFDDB8),
 
-    secondary = Color(0xFFBEC6DC),
-    onSecondary = Color(0xFF283041),
-    secondaryContainer = Color(0xFF3E4759),
-    onSecondaryContainer = Color(0xFFDAE2F9),
+    secondary = Color(0xFFCFC4B8),
+    onSecondary = Color(0xFF2E2720),
+    secondaryContainer = Color(0xFF3A3F4D),
+    onSecondaryContainer = Color(0xFFE0DAD4),
 
-    tertiary = Color(0xFFA3D4AE),
-    onTertiary = Color(0xFF0A3921),
-    tertiaryContainer = Color(0xFF245136),
-    onTertiaryContainer = Color(0xFFBEF0C9),
+    tertiary = Color(0xFF8FD1A0),
+    onTertiary = Color(0xFF0C3820),
+    tertiaryContainer = Color(0xFF28402F),
+    onTertiaryContainer = Color(0xFFC5EBCF),
 
-    error = Color(0xFFFFB4AB),
-    onError = Color(0xFF690005),
-    errorContainer = Color(0xFF93000A),
-    onErrorContainer = Color(0xFFFFDAD6),
+    error = Color(0xFFF09A90),
+    onError = Color(0xFF4A0F0A),
+    errorContainer = Color(0xFF4D2623),
+    onErrorContainer = Color(0xFFFFD9D4),
 
-    background = Color(0xFF121318),
-    onBackground = Color(0xFFE3E2E6),
-    surface = Color(0xFF121318),
-    onSurface = Color(0xFFE3E2E6),
-    surfaceVariant = Color(0xFF44474F),
-    onSurfaceVariant = Color(0xFFC4C6D0),
+    background = Color(0xFF15171E),
+    onBackground = Color(0xFFECE8E4),
+    surface = Color(0xFF15171E),
+    onSurface = Color(0xFFECE8E4),
+    surfaceVariant = Color(0xFF30343F),
+    onSurfaceVariant = Color(0xFF9A9AA5),
 
-    surfaceContainerLowest = Color(0xFF0D0E12),
-    surfaceContainerLow = Color(0xFF1A1B20),
-    surfaceContainer = Color(0xFF1E1F24),
-    surfaceContainerHigh = Color(0xFF282A2F),
-    surfaceContainerHighest = Color(0xFF33343A),
-    surfaceBright = Color(0xFF38393E),
-    surfaceDim = Color(0xFF121318),
+    surfaceContainerLowest = Color(0xFF101217),
+    surfaceContainerLow = Color(0xFF1B1E26),
+    surfaceContainer = Color(0xFF20232D),
+    surfaceContainerHigh = Color(0xFF292D38),
+    surfaceContainerHighest = Color(0xFF333745),
+    surfaceBright = Color(0xFF383C49),
+    surfaceDim = Color(0xFF15171E),
 
-    outline = Color(0xFF8E9099),
-    outlineVariant = Color(0xFF44474F),
+    outline = Color(0xFF7D7F8B),
+    outlineVariant = Color(0xFF353947),
 )
 
 /**
@@ -139,10 +144,10 @@ private val DarkColors = darkColorScheme(
  * sopra 4,5:1 in entrambi i temi.
  */
 val ColorScheme.amberContainer: Color
-    get() = if (background.luminance() > 0.5f) Color(0xFFFFE3B0) else Color(0xFF4F3B10)
+    get() = if (background.luminance() > 0.5f) Color(0xFFFFE3B8) else Color(0xFF4B3A1D)
 
 val ColorScheme.onAmberContainer: Color
-    get() = if (background.luminance() > 0.5f) Color(0xFF3B2A00) else Color(0xFFFFE0A6)
+    get() = if (background.luminance() > 0.5f) Color(0xFF3A2600) else Color(0xFFFFE0AE)
 
 @Composable
 fun CryLogTheme(
